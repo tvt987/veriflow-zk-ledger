@@ -1,0 +1,519 @@
+openapi: 3.1.0
+info:
+  title: VeriFlow ZK-Ledger API
+  version: 1.0.0
+  summary: Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree) & ISO 20022 Atomic DvP Clearing Engine
+  description: >
+    Deterministic cryptographic Proof-of-Solvency and programmable Delivery-vs-Payment (DvP Model 1)
+    settlement API built on .NET 10. Provides SHA-256 Merkle Sum Tree root commitments, O(log N)
+    depositor inclusion proofs with strict non-negativity range validation, adversarial fraud-attack
+    simulations, arithmetic R1CS circuit benchmarking, and canonical ISO 20022 pacs.008.001.10 clearing.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/veriflow-zk-ledger
+servers:
+  - url: http://localhost:8080
+    description: Local .NET 10 Minimal API container
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Service liveness and cryptographic engine telemetry
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: veriflow-zk-ledger-api
+                  engine:
+                    type: string
+                  runtime:
+                    type: string
+                  epoch:
+                    type: string
+
+  /api/v1/solvency/build-tree:
+    post:
+      operationId: buildMerkleSumTree
+      summary: Build a deterministic SHA-256 Merkle Sum Tree from depositor accounts
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildTreeRequest"
+      responses:
+        "200":
+          description: Complete Merkle Sum Tree snapshot with root commitment and solvency ratio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerkleSumTreeSnapshot"
+        "400":
+          description: Honest tree build rejected (e.g. negative depositor balance violation)
+
+  /api/v1/solvency/verify-inclusion:
+    post:
+      operationId: verifyInclusionAndSolvency
+      summary: Generate and/or cryptographically verify an O(log N) depositor inclusion proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyInclusionRequest"
+      responses:
+        "200":
+          description: Depositor inclusion proof and cryptographic verification verdict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  proof:
+                    $ref: "#/components/schemas/InclusionProof"
+                  verification:
+                    $ref: "#/components/schemas/VerificationReport"
+        "404":
+          description: Depositor account ID not found in ledger epoch
+
+  /api/v1/solvency/simulate-fraud:
+    post:
+      operationId: simulateFraudAttack
+      summary: Execute adversarial Proof-of-Solvency attack simulation and verify ZK rejection
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimulateFraudRequest"
+      responses:
+        "200":
+          description: Compromised tree snapshot, proof, compromised node path, and verifier breach report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FraudSimulationResult"
+
+  /api/v1/r1cs/analyze:
+    post:
+      operationId: analyzeR1csCircuit
+      summary: Analyze arithmetic R1CS (A * B = C) gate counts and Groth16 / PLONK / STARK cost benchmarks
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeR1csRequest"
+      responses:
+        "200":
+          description: R1CS circuit telemetry and comparative proof-system benchmarks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/R1csCircuitReport"
+
+  /api/v1/solvency/attestation:
+    post:
+      operationId: generateSolvencyAttestation
+      summary: Emit a deterministic SHA-256 sealed Proof-of-Solvency audit attestation certificate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sampleUserId:
+                  type: string
+                  example: ZUR-CUST-001
+                onChainReservesCents:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: Signed Proof-of-Solvency JSON certificate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SolvencyAttestation"
+
+  /api/v1/dvp/settle:
+    post:
+      operationId: executeAtomicDvP
+      summary: Execute atomic Model-1 Delivery-vs-Payment settlement and emit ISO 20022 pacs.008 XML
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DvpTradeRequest"
+      responses:
+        "200":
+          description: Atomic DvP settlement result (SETTLED_ATOMIC or REJECTED_ROLLED_BACK) with ISO 20022 XML
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DvpSettlementResult"
+        "400":
+          description: Invalid trade quantity or unit price
+
+components:
+  schemas:
+    DepositorAccount:
+      type: object
+      required: [userId, institutionName, jurisdiction, accountSalt, balanceCents]
+      properties:
+        userId:
+          type: string
+        institutionName:
+          type: string
+        jurisdiction:
+          type: string
+        accountSalt:
+          type: string
+        balanceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          default: USD
+
+    BuildTreeRequest:
+      type: object
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DepositorAccount"
+        onChainReservesCents:
+          type: integer
+          format: int64
+        epochId:
+          type: string
+
+    MerkleSumNode:
+      type: object
+      properties:
+        id:
+          type: string
+        level:
+          type: integer
+        index:
+          type: integer
+        hash:
+          type: string
+        sumCents:
+          type: integer
+          format: int64
+        userId:
+          type: ["string", "null"]
+        isPadding:
+          type: boolean
+        isTampered:
+          type: boolean
+
+    MerkleSumTreeSnapshot:
+      type: object
+      properties:
+        epochId:
+          type: string
+        rootHash:
+          type: string
+        rootSumCents:
+          type: integer
+          format: int64
+        onChainReservesCents:
+          type: integer
+          format: int64
+        depth:
+          type: integer
+        leafCount:
+          type: integer
+        realAccountCount:
+          type: integer
+        reserveRatioPercent:
+          type: number
+        isSolvent:
+          type: boolean
+        levels:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/MerkleSumNode"
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DepositorAccount"
+
+    SiblingNode:
+      type: object
+      properties:
+        level:
+          type: integer
+        index:
+          type: integer
+        position:
+          type: string
+          enum: [Left, Right]
+        hash:
+          type: string
+        sumCents:
+          type: integer
+          format: int64
+
+    InclusionProof:
+      type: object
+      properties:
+        epochId:
+          type: string
+        userId:
+          type: string
+        accountSalt:
+          type: string
+        leafIndex:
+          type: integer
+        balanceCents:
+          type: integer
+          format: int64
+        leafHash:
+          type: string
+        siblings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiblingNode"
+        expectedRootHash:
+          type: string
+        expectedRootSumCents:
+          type: integer
+          format: int64
+
+    VerifyInclusionRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        onChainReservesCents:
+          type: integer
+          format: int64
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DepositorAccount"
+        proof:
+          $ref: "#/components/schemas/InclusionProof"
+
+    VerificationReport:
+      type: object
+      properties:
+        isValid:
+          type: boolean
+        isSolvent:
+          type: boolean
+        hasNegativeBalanceViolation:
+          type: boolean
+        hasHashMismatch:
+          type: boolean
+        hasSumMismatch:
+          type: boolean
+        computedRootHash:
+          type: string
+        computedRootSumCents:
+          type: integer
+          format: int64
+        onChainReservesCents:
+          type: integer
+          format: int64
+        reserveRatioPercent:
+          type: number
+        excessReserveCents:
+          type: integer
+          format: int64
+        statusCode:
+          type: string
+        summary:
+          type: string
+
+    SimulateFraudRequest:
+      type: object
+      properties:
+        attackType:
+          type: string
+          enum:
+            - NegativeBalanceInjection
+            - HiddenLiabilityExclusion
+            - SiblingHashTamper
+            - ReserveDeficitFractional
+        targetUserId:
+          type: string
+        deltaCents:
+          type: integer
+          format: int64
+        onChainReservesCents:
+          type: integer
+          format: int64
+
+    FraudSimulationResult:
+      type: object
+      properties:
+        attackMode:
+          type: string
+        description:
+          type: string
+        targetUserId:
+          type: string
+        injectedDeltaCents:
+          type: integer
+          format: int64
+        compromisedTree:
+          $ref: "#/components/schemas/MerkleSumTreeSnapshot"
+        compromisedProof:
+          $ref: "#/components/schemas/InclusionProof"
+        verifierReport:
+          $ref: "#/components/schemas/VerificationReport"
+        compromisedNodeIds:
+          type: array
+          items:
+            type: string
+
+    AnalyzeR1csRequest:
+      type: object
+      properties:
+        userCount:
+          type: integer
+          format: int64
+          default: 100000
+        hashFamily:
+          type: string
+          enum: [Poseidon2, Sha256]
+          default: Poseidon2
+        rangeBitWidth:
+          type: integer
+          default: 64
+
+    R1csCircuitReport:
+      type: object
+      properties:
+        userCount:
+          type: integer
+          format: int64
+        treeDepth:
+          type: integer
+        hashFamily:
+          type: string
+        rangeBitWidth:
+          type: integer
+        constraintsPerInclusionProof:
+          type: integer
+          format: int64
+        fullEpochConstraints:
+          type: integer
+          format: int64
+        witnessSizeBytes:
+          type: integer
+          format: int64
+
+    SolvencyAttestation:
+      type: object
+      properties:
+        schemaVersion:
+          type: string
+        epochId:
+          type: string
+        generatedAtUtc:
+          type: string
+        custodianLei:
+          type: string
+        merkleRootHash:
+          type: string
+        totalLiabilityCents:
+          type: integer
+          format: int64
+        onChainReservesCents:
+          type: integer
+          format: int64
+        reserveRatioPercent:
+          type: number
+        isSolvent:
+          type: boolean
+        attestationSealSha256:
+          type: string
+        sampleProof:
+          $ref: "#/components/schemas/InclusionProof"
+
+    DvpParticipant:
+      type: object
+      required: [accountId, legalName, bic, lei, cbdcCashCents, bondUnitsHeld]
+      properties:
+        accountId:
+          type: string
+        legalName:
+          type: string
+        bic:
+          type: string
+        lei:
+          type: string
+        cbdcCashCents:
+          type: integer
+          format: int64
+        bondUnitsHeld:
+          type: integer
+          format: int64
+
+    DvpTradeRequest:
+      type: object
+      required: [tradeId, isin, securityName, quantityUnits, unitPriceCents, currency, buyer, seller]
+      properties:
+        tradeId:
+          type: string
+        isin:
+          type: string
+        securityName:
+          type: string
+        quantityUnits:
+          type: integer
+          format: int64
+        unitPriceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        buyer:
+          $ref: "#/components/schemas/DvpParticipant"
+        seller:
+          $ref: "#/components/schemas/DvpParticipant"
+        simulateCashShortfall:
+          type: boolean
+        simulateBondShortfall:
+          type: boolean
+
+    DvpSettlementResult:
+      type: object
+      properties:
+        tradeId:
+          type: string
+        status:
+          type: string
+          enum: [SETTLED_ATOMIC, REJECTED_ROLLED_BACK]
+        isAtomicSuccess:
+          type: boolean
+        failureReason:
+          type: string
+        uetr:
+          type: string
+        settlementNotionalCents:
+          type: integer
+          format: int64
+        settlementCommitmentHash:
+          type: string
+        iso20022Pacs008Xml:
+          type: string

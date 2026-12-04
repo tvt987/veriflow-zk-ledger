@@ -1,0 +1,89 @@
+name: CI and GitHub Pages Deploy
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  backend-dotnet-test:
+    name: .NET 10 Build & xUnit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore solution
+        run: dotnet restore services/zk-ledger-dotnet/ZkLedger.sln
+
+      - name: Build and test (Release, warnings as errors)
+        run: dotnet test services/zk-ledger-dotnet/ZkLedger.sln -c Release --no-restore --verbosity normal
+
+  frontend-test-and-build:
+    name: Vitest & Vite Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/zk-solvency-desk/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web/zk-solvency-desk
+        run: npm ci
+
+      - name: Run Vitest unit suite
+        working-directory: web/zk-solvency-desk
+        run: npm test
+
+      - name: Type-check and build production bundle
+        working-directory: web/zk-solvency-desk
+        run: npm run build
+
+      - name: Add SPA 404 fallback
+        working-directory: web/zk-solvency-desk
+        run: cp dist/index.html dist/404.html
+
+      - name: Configure GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/zk-solvency-desk/dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend-dotnet-test, frontend-test-and-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy artifact to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

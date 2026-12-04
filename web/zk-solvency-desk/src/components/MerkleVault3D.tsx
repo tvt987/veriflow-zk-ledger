@@ -10,8 +10,20 @@ import {
   shortHash,
 } from "../engines/zkLedgerEngine";
 import { Dictionary } from "../i18n/translations";
+import {
+  FpsTelemetryAccumulator,
+  clampFrameDelta,
+  disposeThreeSceneResources,
+  expDampAlpha,
+} from "../utils/studioMotion";
 
 export type VaultCameraMode = "PYRAMID" | "AUDIT PATH" | "TOP";
+
+const CAMERA_PRESETS: Record<VaultCameraMode, { radius: number; y: number; lookY: number }> = {
+  PYRAMID: { radius: 14.5, y: 8.4, lookY: 3.0 },
+  "AUDIT PATH": { radius: 11.4, y: 6.2, lookY: 3.2 },
+  TOP: { radius: 0.8, y: 17.5, lookY: 2.2 },
+};
 
 interface MerkleVault3DProps {
   tree: MerkleSumTreeSnapshot;
@@ -24,6 +36,11 @@ interface MerkleVault3DProps {
   compromisedNodeIds: readonly string[];
   activeAttackLabel: string | null;
   t: Dictionary;
+  isPaused?: boolean;
+  onTogglePause?: () => void;
+  cameraResetSeq?: number;
+  onResetCamera?: () => void;
+  locale?: "en" | "vi";
 }
 
 interface NodePosition3D {
@@ -98,8 +115,16 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   compromisedNodeIds,
   activeAttackLabel,
   t,
+  isPaused = false,
+  onTogglePause,
+  cameraResetSeq = 0,
+  onResetCamera,
+  locale = "en",
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const syncLoopRef = useRef<(() => void) | null>(null);
+  const resetOrbitRef = useRef<(() => void) | null>(null);
   const [webglOk, setWebglOk] = useState<boolean>(() => checkWebGLSupport());
   const [hoveredInfo, setHoveredInfo] = useState<{
     userId: string;
@@ -113,6 +138,19 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
   const cameraModeRef = useRef<VaultCameraMode>(cameraMode);
   cameraModeRef.current = cameraMode;
+
+  const isPausedRef = useRef<boolean>(isPaused);
+  isPausedRef.current = isPaused;
+
+  useEffect(() => {
+    syncLoopRef.current?.();
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (cameraResetSeq > 0) {
+      resetOrbitRef.current?.();
+    }
+  }, [cameraResetSeq]);
 
   const pathNodeSet = useMemo(
     () => new Set(collectPathNodeIds(proof.leafIndex, tree.depth)),
@@ -481,20 +519,66 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     resizeObserver.observe(container);
 
     const targetLook = new THREE.Vector3(0, 3.1, 0);
+    const desiredLook = new THREE.Vector3(0, 3.0, 0);
     const desiredCamPos = new THREE.Vector3();
     let frameId = 0;
-    const startTime = performance.now();
+    let lastFrameTime = 0;
+    let simElapsed = 0;
+    let isTabVisible = typeof document !== "undefined" ? !document.hidden : true;
+    let isInViewport = true;
+    const fpsTracker = new FpsTelemetryAccumulator(500);
+
+    const reducedMotionMq =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReduced = reducedMotionMq?.matches ?? false;
+
+    const setFpsLabel = (text: string) => {
+      if (fpsPillRef.current && fpsPillRef.current.textContent !== text) {
+        fpsPillRef.current.textContent = text;
+      }
+    };
+
+    const shouldRun = () => isTabVisible && isInViewport && !isPausedRef.current;
+
+    const stopLoop = () => {
+      if (frameId !== 0) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      setFpsLabel(isPausedRef.current ? "PAUSED | 0.0 ms" : "IDLE | 0.0 ms");
+    };
 
     const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
       frameId = requestAnimationFrame(animate);
-      const elapsedSec = Math.max(0, (now - startTime) * 0.001);
+      const dt = lastFrameTime > 0 ? Math.min(clampFrameDelta(now, lastFrameTime, 0.05), 0.05) : 0;
+      lastFrameTime = now;
+
+      const sample = fpsTracker.recordFrame(now);
+      if (sample) {
+        setFpsLabel(prefersReduced ? `REDUCED | ${sample.frameMs.toFixed(1)} ms` : sample.label);
+      }
+
+      if (!prefersReduced) {
+        simElapsed += dt;
+      }
+      const elapsedSec = simElapsed;
 
       ring1.rotation.y = elapsedSec * 0.6;
       ring1.rotation.x = Math.sin(elapsedSec * 0.45) * 0.35;
       ring2.rotation.z = -elapsedSec * 0.45;
       ring2.rotation.y = elapsedSec * 0.22;
 
-      const pulseFactor = isBreach
+      const pulseFactor = prefersReduced
+        ? 1
+        : isBreach
         ? 1 + Math.sin(elapsedSec * 7.5) * 0.08
         : 1 + Math.sin(elapsedSec * 3.0) * 0.035;
       for (const item of pulsingMeshes) {
@@ -516,37 +600,115 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       }
 
       const mode = cameraModeRef.current;
+      const preset = CAMERA_PRESETS[mode];
+      const camAlpha = dt > 0 ? expDampAlpha(6.0, dt) : 0.1;
+
       if (mode === "TOP") {
         const yaw = userYawOffset;
-        desiredCamPos.set(Math.sin(yaw) * 0.8, 17.5, Math.cos(yaw) * 0.8);
-        targetLook.lerp(new THREE.Vector3(0, 2.2, 0), 0.08);
+        desiredCamPos.set(Math.sin(yaw) * preset.radius, preset.y, Math.cos(yaw) * preset.radius);
+        desiredLook.set(0, preset.lookY, 0);
       } else if (mode === "AUDIT PATH") {
         const angle = activeAzimuthRef.current + 0.42 + userYawOffset;
-        const radius = 11.4;
-        const y = 6.2 + userPitchOffset * 5;
-        desiredCamPos.set(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
-        targetLook.lerp(new THREE.Vector3(0, 3.2, 0), 0.08);
+        const y = preset.y + userPitchOffset * 5;
+        desiredCamPos.set(Math.sin(angle) * preset.radius, y, Math.cos(angle) * preset.radius);
+        desiredLook.set(0, preset.lookY, 0);
       } else {
-        const autoYaw = 0.72 + Math.sin(elapsedSec * 0.18) * 0.22 + userYawOffset;
-        const radius = 14.5;
-        const y = 8.4 + userPitchOffset * 6;
-        desiredCamPos.set(Math.sin(autoYaw) * radius, y, Math.cos(autoYaw) * radius);
-        targetLook.lerp(new THREE.Vector3(0, 3.0, 0), 0.08);
+        const autoYaw =
+          0.72 + (prefersReduced ? 0 : Math.sin(elapsedSec * 0.18) * 0.22) + userYawOffset;
+        const y = preset.y + userPitchOffset * 6;
+        desiredCamPos.set(Math.sin(autoYaw) * preset.radius, y, Math.cos(autoYaw) * preset.radius);
+        desiredLook.set(0, preset.lookY, 0);
       }
 
-      camera.position.lerp(desiredCamPos, 0.07);
+      targetLook.lerp(desiredLook, camAlpha);
+      camera.position.lerp(desiredCamPos, camAlpha);
       camera.lookAt(targetLook);
       renderer.render(scene, camera);
     };
 
-    frameId = requestAnimationFrame(animate);
+    const startLoop = () => {
+      if (frameId !== 0 || !shouldRun()) return;
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      frameId = requestAnimationFrame(animate);
+    };
+
+    syncLoopRef.current = () => {
+      if (shouldRun()) {
+        startLoop();
+      } else {
+        stopLoop();
+        renderer.render(scene, camera);
+      }
+    };
+
+    resetOrbitRef.current = () => {
+      userYawOffset = 0;
+      userPitchOffset = 0;
+      if (!shouldRun()) {
+        const preset = CAMERA_PRESETS[cameraModeRef.current];
+        camera.position.set(Math.sin(0.72) * preset.radius, preset.y, Math.cos(0.72) * preset.radius);
+        targetLook.set(0, preset.lookY, 0);
+        camera.lookAt(targetLook);
+        renderer.render(scene, camera);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+    };
+    reducedMotionMq?.addEventListener?.("change", onReducedMotionChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some(
+                (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05
+              );
+              isInViewport = visible;
+              if (visible) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    // Render immediate first frame and kick off visibility/viewport-guarded rAF loop
+    camera.lookAt(targetLook);
+    renderer.render(scene, camera);
+    if (shouldRun()) {
+      startLoop();
+    } else {
+      stopLoop();
+    }
 
     return () => {
-      cancelAnimationFrame(frameId);
+      syncLoopRef.current = null;
+      resetOrbitRef.current = null;
+      stopLoop();
       resizeObserver.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      reducedMotionMq?.removeEventListener?.("change", onReducedMotionChange);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      disposeThreeSceneResources(scene);
       disposableGeometries.forEach((g) => g.dispose());
       disposableMaterials.forEach((m) => m.dispose());
       renderer.dispose();
@@ -586,6 +748,13 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
         <div className="vault-hud-box vault-hud-cam">
           <div className="btn-row">
+            <span
+              className={`fps-telemetry-pill mono ${isPaused ? "paused" : ""}`}
+              title={locale === "vi" ? "Tần số khung hình 3D trực tiếp" : "Live 3D Frame Telemetry"}
+            >
+              <span className="fps-dot" aria-hidden="true" />
+              <span ref={fpsPillRef}>{isPaused ? "PAUSED | 0.0 ms" : "60 FPS | 16.7 ms"}</span>
+            </span>
             {(["PYRAMID", "AUDIT PATH", "TOP"] as VaultCameraMode[]).map((mode) => (
               <button
                 key={mode}
@@ -596,6 +765,27 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
                 {mode}
               </button>
             ))}
+            {onTogglePause && (
+              <button
+                type="button"
+                className={`btn btn-sm ${isPaused ? "btn-brass" : ""}`}
+                onClick={onTogglePause}
+                title="Space"
+                aria-pressed={isPaused}
+              >
+                {isPaused ? (locale === "vi" ? "CHẠY" : "PLAY") : locale === "vi" ? "DỪNG" : "PAUSE"}
+              </button>
+            )}
+            {onResetCamera && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onResetCamera}
+                title="R"
+              >
+                {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+              </button>
+            )}
           </div>
         </div>
       </div>

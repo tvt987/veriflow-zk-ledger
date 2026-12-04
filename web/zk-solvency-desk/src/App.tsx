@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_ACCOUNTS,
   DEFAULT_ON_CHAIN_RESERVES_CENTS,
@@ -17,6 +17,7 @@ import { Locale, TRANSLATIONS } from "./i18n/translations";
 import type { VaultCameraMode } from "./components/MerkleVault3D";
 import { ReserveProofChart } from "./components/ReserveProofChart";
 import { WorkbenchMerkleTab } from "./components/WorkbenchMerkleTab";
+import { matchStudioShortcut } from "./utils/studioMotion";
 
 const WorkbenchR1csTab = lazy(() => import("./components/WorkbenchR1csTab"));
 const WorkbenchDvpTab = lazy(() => import("./components/WorkbenchDvpTab"));
@@ -24,6 +25,7 @@ const WorkbenchEpochLcrTab = lazy(() => import("./components/WorkbenchEpochLcrTa
 const WorkbenchMicaTab = lazy(() => import("./components/WorkbenchMicaTab"));
 
 type WorkbenchTab = "merkle" | "r1cs" | "dvp" | "epoch" | "mica";
+const WORKBENCH_TABS: readonly WorkbenchTab[] = ["merkle", "r1cs", "dvp", "epoch", "mica"];
 
 const LedgerModuleSkeleton: React.FC<{ label: string }> = ({ label }) => (
   <div className="ledger-card module-skeleton" role="status" aria-live="polite">
@@ -46,6 +48,40 @@ export const App: React.FC = () => {
   );
   const [activeAttack, setActiveAttack] = useState<FraudAttackType | null>(null);
   const [cameraMode, setCameraMode] = useState<VaultCameraMode>("PYRAMID");
+  const [isScenePaused, setIsScenePaused] = useState<boolean>(false);
+  const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const action = matchStudioShortcut(ev, WORKBENCH_TABS.length);
+      if (!action) return;
+      switch (action.type) {
+        case "tab":
+          setActiveTab(WORKBENCH_TABS[action.index]);
+          break;
+        case "togglePlay":
+          ev.preventDefault();
+          setIsScenePaused((prev) => !prev);
+          break;
+        case "resetCamera":
+          setCameraMode("PYRAMID");
+          setCameraResetSeq((n) => n + 1);
+          break;
+        case "toggleLocale":
+          setLocale((prev) => (prev === "en" ? "vi" : "en"));
+          break;
+        case "toggleShortcuts":
+          setShowShortcuts((prev) => !prev);
+          break;
+        case "closeShortcuts":
+          setShowShortcuts(false);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // R1CS Circuit Inspector state
   const [r1csUserCount, setR1csUserCount] = useState<number>(100_000);
@@ -155,6 +191,16 @@ export const App: React.FC = () => {
                 VI
               </button>
             </div>
+            <button
+              type="button"
+              className={`shortcut-trigger-btn mono ${showShortcuts ? "active" : ""}`}
+              aria-expanded={showShortcuts}
+              aria-label={locale === "vi" ? "Phím tắt Studio (?)" : "Studio Keyboard Shortcuts (?)"}
+              title={locale === "vi" ? "Phím tắt (?)" : "Keyboard Shortcuts (?)"}
+              onClick={() => setShowShortcuts((prev) => !prev)}
+            >
+              ?
+            </button>
             <div className="telemetry-pill">
               <span className="telemetry-pill-label">{t.auditEpoch}</span>
               <span className="telemetry-pill-value">{ledgerState.tree.epochId}</span>
@@ -285,6 +331,14 @@ export const App: React.FC = () => {
             onTriggerAttack={handleTriggerAttack}
             cameraMode={cameraMode}
             onCameraModeChange={setCameraMode}
+            isScenePaused={isScenePaused}
+            onToggleScenePause={() => setIsScenePaused((prev) => !prev)}
+            cameraResetSeq={cameraResetSeq}
+            onResetCamera={() => {
+              setCameraMode("PYRAMID");
+              setCameraResetSeq((n) => n + 1);
+            }}
+            locale={locale}
             t={t}
           />
         )}
@@ -356,6 +410,45 @@ export const App: React.FC = () => {
           <span>{t.footerRight}</span>
         </div>
       </footer>
+
+      {showShortcuts && (
+        <aside
+          className="studio-shortcut-pill"
+          role="dialog"
+          aria-label={locale === "vi" ? "Phím tắt Studio" : "Studio Keyboard Shortcuts"}
+        >
+          <div className="shortcut-pill-head">
+            <span className="mono shortcut-pill-title">
+              {locale === "vi" ? "PHÍM TẮT STUDIO" : "STUDIO SHORTCUTS"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close shortcuts"
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-pill-grid mono">
+            <span className="shortcut-item">
+              <kbd>1-5</kbd> {locale === "vi" ? "Chuyển tab" : "Switch tabs"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>Space</kbd> {locale === "vi" ? "Chạy / Dừng 3D" : "Play / Pause 3D"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>R</kbd> {locale === "vi" ? "Đặt lại camera" : "Reset camera"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>L</kbd> {locale === "vi" ? "Đổi EN / VI" : "Toggle EN / VI"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>?</kbd> {locale === "vi" ? "Bảng phím tắt" : "Toggle legend"}
+            </span>
+          </div>
+        </aside>
+      )}
     </div>
   );
 };

@@ -27,6 +27,11 @@ interface WorkbenchMerkleTabProps {
   onTriggerAttack: (attack: FraudAttackType | null) => void;
   cameraMode: VaultCameraMode;
   onCameraModeChange: (mode: VaultCameraMode) => void;
+  isScenePaused: boolean;
+  onToggleScenePause: () => void;
+  cameraResetSeq: number;
+  onResetCamera: () => void;
+  locale: "en" | "vi";
   t: Dictionary;
 }
 
@@ -44,6 +49,11 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
   onTriggerAttack,
   cameraMode,
   onCameraModeChange,
+  isScenePaused,
+  onToggleScenePause,
+  cameraResetSeq,
+  onResetCamera,
+  locale,
   t,
 }) => {
   const activeAttackLabel =
@@ -146,6 +156,11 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
             onCameraModeChange={onCameraModeChange}
             compromisedNodeIds={compromisedNodeIds}
             activeAttackLabel={activeAttackLabel}
+            isPaused={isScenePaused}
+            onTogglePause={onToggleScenePause}
+            cameraResetSeq={cameraResetSeq}
+            onResetCamera={onResetCamera}
+            locale={locale}
             t={t}
           />
         </Suspense>

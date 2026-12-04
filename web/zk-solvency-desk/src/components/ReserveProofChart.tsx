@@ -5,17 +5,20 @@ import {
   VerificationReport,
   formatCompactUsd,
 } from "../engines/zkLedgerEngine";
+import { Dictionary } from "../i18n/translations";
 
 interface ReserveProofChartProps {
   tree: MerkleSumTreeSnapshot;
   verification: VerificationReport;
   r1cs: R1csCircuitReport;
+  t: Dictionary;
 }
 
 export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
   tree,
   verification,
   r1cs,
+  t,
 }) => {
   const maxCapital = Math.max(
     tree.onChainReservesCents,
@@ -35,22 +38,24 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
   const maxGas = Math.max(...r1cs.benchmarks.map((b) => b.evmVerifierGas), 1);
   const maxLogBytes = Math.log10(Math.max(...r1cs.benchmarks.map((b) => b.proofSizeBytes), 100));
 
+  const mandateLineX = 148 + (100 / 130) * 380; // 440.3px
+
   return (
     <div className="split-grid-equal">
       {/* Left SVG Panel: Reserve Coverage Ratio & Solvency Buffer */}
       <div className="ledger-card">
         <div className="card-header">
           <div className="card-title-wrap">
-            <span className="card-kicker">ANALYTICAL TELEMETRY // CAPITAL ADEQUACY</span>
-            <h2 className="card-title">Reserve Coverage Ratio &amp; Solvency Mandate</h2>
+            <span className="card-kicker">{t.chartLeftKicker}</span>
+            <h2 className="card-title">{t.chartLeftTitle}</h2>
           </div>
           <span className={`tag ${isHealthy ? "tag-forest" : "tag-crimson"}`}>
-            {verification.reserveRatioPercent.toFixed(2)}% COVERAGE
+            {verification.reserveRatioPercent.toFixed(2)}% {t.chartCoverageSuffix}
           </span>
         </div>
         <div className="card-body">
           <svg
-            viewBox="0 0 560 210"
+            viewBox="0 0 560 220"
             style={{ width: "100%", height: "auto", display: "block" }}
             role="img"
             aria-label="Reserve Coverage Ratio and Liability Comparison Chart"
@@ -87,12 +92,12 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
             <text
               x={8}
               y={42}
-              fontSize={10}
+              fontSize={9.5}
               fontWeight={700}
               fontFamily="JetBrains Mono, monospace"
               fill="#141917"
             >
-              ON-CHAIN RESERVES
+              {t.chartOnChainReserves}
             </text>
             <text
               x={8}
@@ -112,7 +117,7 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
               fill={isHealthy ? "#0f4c3a" : "#b45309"}
             />
             <text
-              x={148 + Math.min((reservesPctWidth / 100) * 380 - 6, 372)}
+              x={148 + Math.max(54, Math.min((reservesPctWidth / 100) * 380 - 6, 372))}
               y={46}
               textAnchor="end"
               fontSize={10}
@@ -127,12 +132,12 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
             <text
               x={8}
               y={94}
-              fontSize={10}
+              fontSize={9.5}
               fontWeight={700}
               fontFamily="JetBrains Mono, monospace"
               fill="#141917"
             >
-              ROOT LIABILITIES
+              {t.chartRootLiabilities}
             </text>
             <text
               x={8}
@@ -149,10 +154,14 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
               y={80}
               width={(liabilitiesPctWidth / 100) * 380}
               height={28}
-              fill={verification.hasNegativeBalanceViolation || verification.hasHashMismatch ? "#be123c" : "#525b56"}
+              fill={
+                verification.hasNegativeBalanceViolation || verification.hasHashMismatch
+                  ? "#be123c"
+                  : "#525b56"
+              }
             />
             <text
-              x={148 + Math.min((liabilitiesPctWidth / 100) * 380 - 6, 372)}
+              x={148 + Math.max(76, Math.min((liabilitiesPctWidth / 100) * 380 - 6, 372))}
               y={98}
               textAnchor="end"
               fontSize={10}
@@ -178,12 +187,12 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
             <text
               x={8}
               y={178}
-              fontSize={10}
+              fontSize={9.5}
               fontWeight={700}
               fontFamily="JetBrains Mono, monospace"
               fill="#141917"
             >
-              SOLVENCY RATIO
+              {t.chartSolvencyRatio}
             </text>
             <rect x={148} y={164} width={380} height={18} fill="#f4f0e8" stroke="#d6d3cd" />
             <rect
@@ -195,35 +204,36 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
             />
             {/* 100% Solvency Mandate Vertical Hairline */}
             <line
-              x1={148 + (100 / 130) * 380}
+              x1={mandateLineX}
               y1={157}
-              x2={148 + (100 / 130) * 380}
-              y2={189}
+              x2={mandateLineX}
+              y2={190}
               stroke="#141917"
               strokeWidth={1.5}
             />
+            {/* Non-overlapping Footer Labels: Buffer left-aligned at x=148, Mandate centered at x=440.3 */}
             <text
-              x={148 + (100 / 130) * 380}
-              y={202}
+              x={148}
+              y={206}
+              textAnchor="start"
+              fontSize={9}
+              fontWeight={700}
+              fontFamily="JetBrains Mono, monospace"
+              fill={verification.excessReserveCents >= 0 && isHealthy ? "#0f4c3a" : "#be123c"}
+            >
+              {t.chartBufferPrefix} {verification.excessReserveCents >= 0 ? "+" : ""}
+              {formatCompactUsd(verification.excessReserveCents)}
+            </text>
+            <text
+              x={mandateLineX}
+              y={206}
               textAnchor="middle"
               fontSize={9}
               fontWeight={700}
               fontFamily="JetBrains Mono, monospace"
               fill="#141917"
             >
-              100.0% MANDATE
-            </text>
-            <text
-              x={526}
-              y={202}
-              textAnchor="end"
-              fontSize={9}
-              fontWeight={700}
-              fontFamily="JetBrains Mono, monospace"
-              fill={verification.excessReserveCents >= 0 && isHealthy ? "#0f4c3a" : "#be123c"}
-            >
-              BUFFER: {verification.excessReserveCents >= 0 ? "+" : ""}
-              {formatCompactUsd(verification.excessReserveCents)}
+              {t.chartMandateLabel}
             </text>
           </svg>
         </div>
@@ -234,15 +244,17 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
         <div className="card-header">
           <div className="card-title-wrap">
             <span className="card-kicker">
-              ZK CIRCUIT TELEMETRY // {r1cs.userCount.toLocaleString("en-US")} ACCOUNTS ({r1cs.hashFamily})
+              {t.chartRightKicker(r1cs.userCount.toLocaleString("en-US"), r1cs.hashFamily)}
             </span>
-            <h2 className="card-title">Proof Cost Comparison: Groth16 vs PLONK vs STARK</h2>
+            <h2 className="card-title">{t.chartRightTitle}</h2>
           </div>
-          <span className="tag tag-brass">DEPTH {r1cs.treeDepth}</span>
+          <span className="tag tag-brass">
+            {t.chartDepthPrefix} {r1cs.treeDepth}
+          </span>
         </div>
         <div className="card-body">
           <svg
-            viewBox="0 0 560 210"
+            viewBox="0 0 560 220"
             style={{ width: "100%", height: "auto", display: "block" }}
             role="img"
             aria-label="R1CS Proof Cost Comparison Chart for Groth16, PLONK, and STARK"
@@ -264,7 +276,7 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
             </g>
 
             {r1cs.benchmarks.map((b, idx) => {
-              const baseY = 34 + idx * 58;
+              const baseY = 36 + idx * 60;
               const sizeBar = (Math.log10(Math.max(10, b.proofSizeBytes)) / maxLogBytes) * 320;
               const proverBar = (b.proverTimeMs / maxProverMs) * 320;
               const gasBar = (b.evmVerifierGas / maxGas) * 320;
@@ -289,7 +301,11 @@ export const ReserveProofChart: React.FC<ReserveProofChartProps> = ({
                     fontFamily="JetBrains Mono, monospace"
                     fill="#6f7772"
                   >
-                    {b.systemName === "STARK" ? "TRANSPARENT" : b.systemName === "PLONK" ? "UNIVERSAL" : "CEREMONY"}
+                    {b.systemName === "STARK"
+                      ? "TRANSPARENT"
+                      : b.systemName === "PLONK"
+                      ? "UNIVERSAL"
+                      : "CEREMONY"}
                   </text>
 
                   {/* Bar 1: Proof size */}

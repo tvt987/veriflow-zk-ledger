@@ -1,5 +1,6 @@
 import React from "react";
 import { HashCircuitFamily, R1csCircuitReport } from "../engines/zkLedgerEngine";
+import { Dictionary } from "../i18n/translations";
 
 interface WorkbenchR1csTabProps {
   userCount: number;
@@ -9,6 +10,7 @@ interface WorkbenchR1csTabProps {
   rangeBitWidth: number;
   onRangeBitWidthChange: (bits: number) => void;
   report: R1csCircuitReport;
+  t: Dictionary;
 }
 
 const SCALE_PRESETS = [1_000, 10_000, 100_000, 1_000_000, 10_000_000];
@@ -21,6 +23,7 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
   rangeBitWidth,
   onRangeBitWidthChange,
   report,
+  t,
 }) => {
   const sliderExp = Math.log10(Math.max(1_000, Math.min(10_000_000, userCount)));
 
@@ -30,17 +33,19 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
       <div className="ledger-card">
         <div className="card-header">
           <div className="card-title-wrap">
-            <span className="card-kicker">ARITHMETIC CIRCUIT COMPILER // RANK-1 CONSTRAINT SYSTEM (A * B = C)</span>
-            <h2 className="card-title">zk-SNARK Proof-of-Solvency Circuit Parameterizer</h2>
+            <span className="card-kicker">{t.r1csKicker}</span>
+            <h2 className="card-title">{t.r1csTitle}</h2>
           </div>
-          <span className="tag tag-forest">DEPTH {report.treeDepth} // {report.hashFamily}</span>
+          <span className="tag tag-forest">
+            {t.chartDepthPrefix} {report.treeDepth} // {report.hashFamily}
+          </span>
         </div>
 
         <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div className="control-grid">
             <div className="field-group">
               <label className="field-label" htmlFor="user-scale-slider">
-                DEPOSITOR SCALE (1K &rarr; 10M ACCOUNTS): {userCount.toLocaleString("en-US")}
+                {t.r1csScaleLabel(userCount.toLocaleString("en-US"))}
               </label>
               <input
                 id="user-scale-slider"
@@ -67,7 +72,7 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
             </div>
 
             <div className="field-group">
-              <span className="field-label">IN-CIRCUIT HASH GADGET</span>
+              <span className="field-label">{t.r1csHashLabel}</span>
               <div className="btn-row" style={{ marginTop: 4 }}>
                 <button
                   type="button"
@@ -85,12 +90,12 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
                 </button>
               </div>
               <span className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 4 }}>
-                Algebraic S-box hash cuts R1CS constraint overhead by 113x vs bitwise SHA-256.
+                {t.r1csHashNote}
               </span>
             </div>
 
             <div className="field-group">
-              <span className="field-label">NON-NEGATIVITY RANGE PROOF BIT WIDTH</span>
+              <span className="field-label">{t.r1csRangeLabel}</span>
               <div className="btn-row" style={{ marginTop: 4 }}>
                 {[32, 64, 128].map((bits) => (
                   <button
@@ -104,39 +109,43 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
                 ))}
               </div>
               <span className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 4 }}>
-                Enforces 0 &le; balance &lt; 2^{rangeBitWidth} via {report.rangeConstraintsPerLeaf} boolean + linear gates/leaf.
+                {t.r1csRangeNote(rangeBitWidth, report.rangeConstraintsPerLeaf)}
               </span>
             </div>
           </div>
 
           {/* Circuit Telemetry Strip */}
-          <div className="kpi-strip" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+          <div className="kpi-strip kpi-strip-4">
             <div className="kpi-card accent-forest">
-              <span className="kpi-label">INCLUSION R1CS GATES</span>
+              <span className="kpi-label">{t.r1csInclusionGates}</span>
               <span className="kpi-value forest">
                 {report.constraintsPerInclusionProof.toLocaleString("en-US")}
               </span>
-              <span className="kpi-meta">Per depositor O(log N) proof</span>
+              <span className="kpi-meta">{t.r1csInclusionMeta}</span>
             </div>
             <div className="kpi-card accent-brass">
-              <span className="kpi-label">FULL EPOCH R1CS GATES</span>
+              <span className="kpi-label">{t.r1csEpochGates}</span>
               <span className="kpi-value brass">
                 {report.fullEpochConstraints >= 1_000_000_000
                   ? `${(report.fullEpochConstraints / 1_000_000_000).toFixed(2)}B`
                   : `${(report.fullEpochConstraints / 1_000_000).toFixed(2)}M`}
               </span>
-              <span className="kpi-meta">All {report.userCount.toLocaleString("en-US")} leaves + merges</span>
+              <span className="kpi-meta">
+                {t.r1csEpochMeta(report.userCount.toLocaleString("en-US"))}
+              </span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">WITNESS VECTOR SIZE</span>
+              <span className="kpi-label">{t.r1csWitnessSize}</span>
               <span className="kpi-value">
                 {(report.witnessSizeBytes / 1024).toFixed(1)} KB
               </span>
-              <span className="kpi-meta">32-byte BN254 scalar wires</span>
+              <span className="kpi-meta">{t.r1csWitnessMeta}</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">MERKLE TREE DEPTH</span>
-              <span className="kpi-value">{report.treeDepth} HOPS</span>
+              <span className="kpi-label">{t.r1csTreeDepth}</span>
+              <span className="kpi-value">
+                {report.treeDepth} {t.hopsUnit}
+              </span>
               <span className="kpi-meta">ceil(log2({report.userCount.toLocaleString("en-US")}))</span>
             </div>
           </div>
@@ -148,8 +157,8 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">CRYPTOGRAPHIC BACKEND COMPARISON</span>
-              <h2 className="card-title">Groth16 vs PLONK vs STARK Benchmark Matrix</h2>
+              <span className="card-kicker">{t.r1csMatrixKicker}</span>
+              <h2 className="card-title">{t.r1csMatrixTitle}</h2>
             </div>
             <span className="tag">16-CORE AVX-512 MSM MODEL</span>
           </div>
@@ -203,8 +212,8 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">WIRE ASSIGNMENT TRACE // A * B = C</span>
-              <h2 className="card-title">R1CS Arithmetic Gate Inspector</h2>
+              <span className="card-kicker">{t.r1csGateKicker}</span>
+              <h2 className="card-title">{t.r1csGateTitle}</h2>
             </div>
             <span className="tag tag-forest">6 / 6 SATISFIED</span>
           </div>

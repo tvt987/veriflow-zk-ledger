@@ -8,10 +8,12 @@ import {
   generateSolvencyAttestation,
   shortHash,
 } from "../engines/zkLedgerEngine";
+import { Dictionary } from "../i18n/translations";
 
 interface WorkbenchDvpTabProps {
   tree: MerkleSumTreeSnapshot;
   selectedUserId: string;
+  t: Dictionary;
 }
 
 interface BondPreset {
@@ -44,7 +46,7 @@ const BOND_PRESETS: readonly BondPreset[] = [
 
 type FaultMode = "NONE" | "CASH_SHORTFALL" | "BOND_SHORTFALL";
 
-export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selectedUserId }) => {
+export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selectedUserId, t }) => {
   const defaultTrade = useMemo(() => createDefaultDvpTrade(), []);
   const [selectedPresetIdx, setSelectedPresetIdx] = useState(0);
   const [quantityUnits, setQuantityUnits] = useState(defaultTrade.quantityUnits);
@@ -108,12 +110,8 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
       <div className="ledger-card">
         <div className="card-header">
           <div className="card-title-wrap">
-            <span className="card-kicker">
-              PROGRAMMABLE CLEARING ENGINE // ISO 20022 PACS.008.001.10 (DVP MODEL 1)
-            </span>
-            <h2 className="card-title">
-              Atomic Delivery-vs-Payment: Tokenized Sovereign Bond vs Wholesale CBDC
-            </h2>
+            <span className="card-kicker">{t.dvpKicker}</span>
+            <h2 className="card-title">{t.dvpTitle}</h2>
           </div>
           <span className={`tag ${dvpResult.isAtomicSuccess ? "tag-forest" : "tag-crimson"}`}>
             {dvpResult.status}
@@ -124,7 +122,7 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
           <div className="control-grid">
             <div className="field-group">
               <label className="field-label" htmlFor="bond-preset-select">
-                TOKENIZED SOVEREIGN SECURITY (ISIN)
+                {t.dvpSecurityLabel}
               </label>
               <select
                 id="bond-preset-select"
@@ -142,8 +140,7 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
 
             <div className="field-group">
               <label className="field-label" htmlFor="dvp-qty-input">
-                DELIVERY QUANTITY (PAR UNITS) // NOTIONAL:{" "}
-                {formatAmount(dvpResult.settlementNotionalCents, dvpResult.currency)}
+                {t.dvpQtyLabel} // {formatAmount(dvpResult.settlementNotionalCents, dvpResult.currency)}
               </label>
               <input
                 id="dvp-qty-input"
@@ -158,35 +155,35 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
             </div>
 
             <div className="field-group">
-              <span className="field-label">ATOMICITY &amp; PRINCIPAL-RISK FAULT SCENARIO</span>
+              <span className="field-label">{t.dvpFaultLabel}</span>
               <div className="btn-row">
                 <button
                   type="button"
                   className={`btn btn-sm ${faultMode === "NONE" ? "btn-forest" : ""}`}
                   onClick={() => setFaultMode("NONE")}
                 >
-                  ATOMIC SWAP
+                  {t.dvpBtnAtomic}
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm btn-crimson ${faultMode === "CASH_SHORTFALL" ? "active" : ""}`}
                   onClick={() => setFaultMode("CASH_SHORTFALL")}
                 >
-                  CASH SHORTFALL
+                  {t.dvpBtnCashFail}
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm btn-crimson ${faultMode === "BOND_SHORTFALL" ? "active" : ""}`}
                   onClick={() => setFaultMode("BOND_SHORTFALL")}
                 >
-                  BOND SHORTFALL
+                  {t.dvpBtnBondFail}
                 </button>
               </div>
             </div>
           </div>
 
           <div className={`alert-box ${dvpResult.isAtomicSuccess ? "" : "breach"}`}>
-            <span className="alert-box-title">
+            <span className="alert-box-title hash-wrap">
               {dvpResult.isAtomicSuccess
                 ? `[OK] ATOMIC DVP COMMITTED // UETR ${dvpResult.uetr} // COMMITMENT ${shortHash(dvpResult.settlementCommitmentHash, 12, 8)}`
                 : `[ATOMIC ROLLBACK] ${dvpResult.status} // ZERO PRINCIPAL RISK`}
@@ -286,11 +283,11 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">SWIFT / FINPLUS INTERBANK MESSAGE</span>
-              <h2 className="card-title">Canonical ISO 20022 pacs.008.001.10 XML</h2>
+              <span className="card-kicker">{t.dvpXmlKicker}</span>
+              <h2 className="card-title">{t.dvpXmlTitle}</h2>
             </div>
             <button type="button" className="btn btn-sm" onClick={handleCopyXml}>
-              {copiedXml ? "COPIED XML" : "COPY XML"}
+              {copiedXml ? t.dvpCopiedXml : t.dvpCopyXml}
             </button>
           </div>
           <div className="card-body">
@@ -301,19 +298,19 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">CRYPTOGRAPHIC AUDIT CERTIFICATE // SHA-256 SEAL</span>
-              <h2 className="card-title">Signed Proof-of-Solvency JSON Attestation</h2>
+              <span className="card-kicker">{t.dvpCertKicker}</span>
+              <h2 className="card-title">{t.dvpCertTitle}</h2>
             </div>
             <button
               type="button"
               className="btn btn-sm btn-forest"
               onClick={handleExportCertificate}
             >
-              {exportedCert ? "CERTIFICATE EXPORTED" : "EXPORT SIGNED JSON CERTIFICATE"}
+              {exportedCert ? t.dvpExportedCert : t.dvpExportCert}
             </button>
           </div>
           <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
+            <div className="mono hash-wrap" style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
               SEAL SHA-256: <strong style={{ color: "var(--forest)" }}>{attestation.attestationSealSha256}</strong>
             </div>
             <pre className="code-block">{attestationJson}</pre>

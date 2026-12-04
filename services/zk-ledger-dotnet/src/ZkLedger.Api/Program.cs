@@ -17,6 +17,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddSingleton<MerkleSumTreeEngine>();
+builder.Services.AddSingleton<EpochSolvencyEngine>();
 builder.Services.AddSingleton<R1csCircuitAnalyzer>();
 builder.Services.AddSingleton<Iso20022DvpEngine>();
 
@@ -26,8 +27,9 @@ app.UseCors();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
+    version = "2.0.0",
     service = "veriflow-zk-ledger-api",
-    engine = "SHA-256 Merkle Sum Tree + ISO 20022 DvP",
+    engine = "SHA-256 Merkle Sum Tree + Epoch Chain + Basel III LCR + ISO 20022 DvP",
     runtime = ".NET 10",
     epoch = InstitutionalLedgerSeed.DefaultEpochId
 }));
@@ -123,6 +125,30 @@ app.MapPost("/api/v1/solvency/attestation", (AttestationRequest? request, Merkle
     return Results.Ok(attestation);
 });
 
+app.MapPost("/api/v1/solvency/epoch-chain", (EpochChainRequest? request, EpochSolvencyEngine epochEngine) =>
+{
+    int shock = request?.RedemptionShockPercent ?? 35;
+    int haircut = request?.MarketHaircutPercent ?? 0;
+    int? tamperEpoch = request?.TamperEpochNumber;
+    long erasureCents = request?.RetroactiveErasureCents ?? 2_500_000_000L;
+    long? latestReservesOverride = request?.LatestEpochReservesOverrideCents;
+
+    try
+    {
+        EpochChainReport report = epochEngine.BuildAndVerifyEpochChain(
+            redemptionShockPercent: shock,
+            marketHaircutPercent: haircut,
+            tamperEpochNumber: tamperEpoch,
+            retroactiveErasureCents: erasureCents,
+            latestEpochReservesOverrideCents: latestReservesOverride);
+        return Results.Ok(report);
+    }
+    catch (ArgumentOutOfRangeException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message, code = "EPOCH_CHAIN_INVALID_PARAMETER" });
+    }
+});
+
 app.MapPost("/api/v1/dvp/settle", (DvpTradeRequest? request, Iso20022DvpEngine dvpEngine) =>
 {
     DvpTradeRequest effective = request ?? InstitutionalLedgerSeed.DefaultDvpTrade();
@@ -166,5 +192,12 @@ public sealed record AttestationRequest(
     string? SampleUserId = null,
     long? OnChainReservesCents = null,
     IReadOnlyList<DepositorAccount>? Accounts = null);
+
+public sealed record EpochChainRequest(
+    int RedemptionShockPercent = 35,
+    int MarketHaircutPercent = 0,
+    int? TamperEpochNumber = null,
+    long RetroactiveErasureCents = 2_500_000_000L,
+    long? LatestEpochReservesOverrideCents = null);
 
 public partial class Program;

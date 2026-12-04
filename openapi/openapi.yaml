@@ -1,13 +1,12 @@
 openapi: 3.1.0
 info:
   title: VeriFlow ZK-Ledger API
-  version: 1.0.0
-  summary: Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree) & ISO 20022 Atomic DvP Clearing Engine
+  version: 2.0.0
+  summary: Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree), Continuous Epoch Chain, Basel III LCR & ISO 20022 DvP
   description: >
-    Deterministic cryptographic Proof-of-Solvency and programmable Delivery-vs-Payment (DvP Model 1)
-    settlement API built on .NET 10. Provides SHA-256 Merkle Sum Tree root commitments, O(log N)
-    depositor inclusion proofs with strict non-negativity range validation, adversarial fraud-attack
-    simulations, arithmetic R1CS circuit benchmarking, and canonical ISO 20022 pacs.008.001.10 clearing.
+    Deterministic cryptographic Proof-of-Solvency, multi-epoch previous-root hash-chained audit
+    continuity (#101..#112), BCBS 238 Basel III Liquidity Coverage Ratio (LCR) bank-run stress engine,
+    and programmable Delivery-vs-Payment (DvP Model 1) settlement API built on .NET 10.
   contact:
     name: Truong Van Tinh
     url: https://github.com/tvt987/veriflow-zk-ledger
@@ -145,6 +144,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SolvencyAttestation"
+
+  /api/v1/solvency/epoch-chain:
+    post:
+      operationId: evaluateEpochSolvencyChainAndLcr
+      summary: Verify 12-epoch hash-chained solvency history (#101..#112) and run Basel III LCR bank-run stress test
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EpochChainRequest"
+      responses:
+        "200":
+          description: Continuous multi-epoch hash-chain audit transcript & BCBS 238 Basel III LCR breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpochChainReport"
+        "400":
+          description: Invalid redemption shock, market haircut, or tamper epoch parameter
 
   /api/v1/dvp/settle:
     post:
@@ -517,3 +536,176 @@ components:
           type: string
         iso20022Pacs008Xml:
           type: string
+
+    EpochChainRequest:
+      type: object
+      properties:
+        redemptionShockPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 35
+        marketHaircutPercent:
+          type: integer
+          minimum: 0
+          maximum: 50
+          default: 0
+        tamperEpochNumber:
+          type: ["integer", "null"]
+          minimum: 101
+          maximum: 112
+        retroactiveErasureCents:
+          type: integer
+          format: int64
+          default: 2500000000
+        latestEpochReservesOverrideCents:
+          type: ["integer", "null"]
+          format: int64
+
+    HqlaBreakdown:
+      type: object
+      properties:
+        level1GrossCents:
+          type: integer
+          format: int64
+        level1EligibleCents:
+          type: integer
+          format: int64
+        level2AGrossCents:
+          type: integer
+          format: int64
+        level2AEligibleCents:
+          type: integer
+          format: int64
+        level2BGrossCents:
+          type: integer
+          format: int64
+        level2BEligibleCents:
+          type: integer
+          format: int64
+        nonHqlaTermCents:
+          type: integer
+          format: int64
+        level2CapAdjustmentCents:
+          type: integer
+          format: int64
+        totalEligibleHqlaCents:
+          type: integer
+          format: int64
+
+    BaselLcrAssessment:
+      type: object
+      properties:
+        redemptionShockPercent:
+          type: integer
+        marketHaircutPercent:
+          type: integer
+        gross30DayOutflowCents:
+          type: integer
+          format: int64
+        contractualInflowCents:
+          type: integer
+          format: int64
+        net30DayCashOutflowCents:
+          type: integer
+          format: int64
+        totalEligibleHqlaCents:
+          type: integer
+          format: int64
+        liquidityBufferCents:
+          type: integer
+          format: int64
+        lcrPercent:
+          type: number
+        isLcrCompliant:
+          type: boolean
+        lcrStatusCode:
+          type: string
+          enum: [LCR_COMPLIANT, LCR_WATCH_BUFFER, LCR_BREACH_ILLIQUID]
+        hqla:
+          $ref: "#/components/schemas/HqlaBreakdown"
+
+    EpochSolvencyRecord:
+      type: object
+      properties:
+        epochNumber:
+          type: integer
+        epochId:
+          type: string
+        timestampUtc:
+          type: string
+        previousChainHash:
+          type: string
+        expectedPreviousChainHash:
+          type: string
+        merkleRootHash:
+          type: string
+        publishedChainHash:
+          type: string
+        recomputedChainHash:
+          type: string
+        totalLiabilitiesCents:
+          type: integer
+          format: int64
+        onChainReservesCents:
+          type: integer
+          format: int64
+        reserveRatioPercent:
+          type: number
+        isSolvent:
+          type: boolean
+        isHashLinkValid:
+          type: boolean
+        isMerkleValid:
+          type: boolean
+        integrityStatus:
+          type: string
+          enum: [CHAIN_VERIFIED, RETROACTIVE_MERKLE_TAMPER, BROKEN_PREV_HASH_LINK]
+        lcr:
+          $ref: "#/components/schemas/BaselLcrAssessment"
+
+    EpochChainReport:
+      type: object
+      properties:
+        schemaVersion:
+          type: string
+        custodianLei:
+          type: string
+        genesisAnchorHash:
+          type: string
+        epochCount:
+          type: integer
+        redemptionShockPercent:
+          type: integer
+        marketHaircutPercent:
+          type: integer
+        tamperedEpochNumber:
+          type: ["integer", "null"]
+        retroactiveErasureCents:
+          type: integer
+          format: int64
+        isChainContinuous:
+          type: boolean
+        firstBrokenEpochNumber:
+          type: ["integer", "null"]
+        brokenEpochCount:
+          type: integer
+        compliantLcrEpochCount:
+          type: integer
+        latestReserveRatioPercent:
+          type: number
+        latestLcrPercent:
+          type: number
+        chainVerdict:
+          type: string
+          enum:
+            - CONTINUOUS_SOLVENT_AND_LIQUID
+            - SOLVENT_BUT_LCR_ILLIQUID
+            - LATEST_EPOCH_INSOLVENT
+            - CHAIN_CONTINUITY_BROKEN
+        transcriptSealSha256:
+          type: string
+        epochs:
+          type: array
+          items:
+            $ref: "#/components/schemas/EpochSolvencyRecord"

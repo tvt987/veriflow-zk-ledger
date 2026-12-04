@@ -8,6 +8,7 @@ import {
   formatUsdFromCents,
   shortHash,
 } from "../engines/zkLedgerEngine";
+import { Dictionary } from "../i18n/translations";
 import { MerkleVault3D, VaultCameraMode } from "./MerkleVault3D";
 
 interface WorkbenchMerkleTabProps {
@@ -24,6 +25,7 @@ interface WorkbenchMerkleTabProps {
   onTriggerAttack: (attack: FraudAttackType | null) => void;
   cameraMode: VaultCameraMode;
   onCameraModeChange: (mode: VaultCameraMode) => void;
+  t: Dictionary;
 }
 
 export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
@@ -40,6 +42,7 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
   onTriggerAttack,
   cameraMode,
   onCameraModeChange,
+  t,
 }) => {
   const activeAttackLabel =
     activeAttack === "NegativeBalanceInjection"
@@ -58,9 +61,9 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
       <div className="ledger-card">
         <div className="fraud-toolbar">
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span className="toolbar-label">ADVERSARIAL FRAUD &amp; SOLVENCY STRESS SIMULATOR</span>
+            <span className="toolbar-label">{t.fraudTitle}</span>
             <span className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
-              Test Maxwell / Buterin Proof-of-Solvency invariants against real cryptographic tampering
+              {t.fraudSubtitle}
             </span>
           </div>
           <div className="btn-row">
@@ -69,43 +72,41 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
               className={`btn btn-sm ${activeAttack === null ? "btn-forest" : ""}`}
               onClick={() => onTriggerAttack(null)}
             >
-              HONEST LEDGER
+              {t.btnHonestLedger}
             </button>
             <button
               type="button"
               className={`btn btn-sm btn-crimson ${activeAttack === "NegativeBalanceInjection" ? "active" : ""}`}
               onClick={() => onTriggerAttack("NegativeBalanceInjection")}
             >
-              INJECT NEGATIVE-BALANCE FRAUD
+              {t.btnNegBalance}
             </button>
             <button
               type="button"
               className={`btn btn-sm btn-crimson ${activeAttack === "HiddenLiabilityExclusion" ? "active" : ""}`}
               onClick={() => onTriggerAttack("HiddenLiabilityExclusion")}
             >
-              HIDE $42M LIABILITY
+              {t.btnHideLiability}
             </button>
             <button
               type="button"
               className={`btn btn-sm btn-brass ${activeAttack === "SiblingHashTamper" ? "active" : ""}`}
               onClick={() => onTriggerAttack("SiblingHashTamper")}
             >
-              TAMPER SIBLING HASH
+              {t.btnTamperSibling}
             </button>
             <button
               type="button"
               className={`btn btn-sm btn-brass ${activeAttack === "ReserveDeficitFractional" ? "active" : ""}`}
               onClick={() => onTriggerAttack("ReserveDeficitFractional")}
             >
-              RESERVE DEFICIT (-$42M)
+              {t.btnReserveDeficit}
             </button>
           </div>
         </div>
 
         <div className="slider-row">
-          <span className="toolbar-label" style={{ minWidth: 210 }}>
-            VERIFIED ON-CHAIN CUSTODY RESERVES
-          </span>
+          <span className="toolbar-label slider-label-fixed">{t.sliderReservesLabel}</span>
           <input
             type="range"
             min={42_000_000_000}
@@ -116,11 +117,11 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
             onChange={(e) => onReservesChange(Number(e.target.value))}
             aria-label="Adjust Verified On-Chain Custody Reserves"
           />
-          <span className="mono" style={{ fontWeight: 700, fontSize: 13, minWidth: 145, textAlign: "right" }}>
+          <span className="mono slider-value-readout">
             {formatUsdFromCents(tree.onChainReservesCents)}
           </span>
           <span className={`tag ${verification.isSolvent && verification.isValid ? "tag-forest" : "tag-crimson"}`}>
-            {verification.reserveRatioPercent.toFixed(2)}% RATIO
+            {verification.reserveRatioPercent.toFixed(2)}% {t.ratioSuffix}
           </span>
         </div>
 
@@ -134,6 +135,7 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
           onCameraModeChange={onCameraModeChange}
           compromisedNodeIds={compromisedNodeIds}
           activeAttackLabel={activeAttackLabel}
+          t={t}
         />
       </div>
 
@@ -143,21 +145,23 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">INSTITUTIONAL LIABILITY LEAF REGISTER // {tree.epochId}</span>
-              <h2 className="card-title">Depositor Accounts ({tree.realAccountCount} Active Leaves)</h2>
+              <span className="card-kicker">
+                {t.ledgerKickerPrefix} {tree.epochId}
+              </span>
+              <h2 className="card-title">{t.ledgerTitle(tree.realAccountCount)}</h2>
             </div>
-            <span className="tag">SELECT ROW TO AUDIT PROOF</span>
+            <span className="tag">{t.ledgerSelectTag}</span>
           </div>
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>LEAF</th>
-                  <th>DEPOSITOR ID</th>
-                  <th>INSTITUTION</th>
-                  <th>JUR</th>
-                  <th className="num-col">COMMITTED BALANCE</th>
-                  <th>LEAF SHA-256</th>
+                  <th>{t.colLeaf}</th>
+                  <th>{t.colDepositorId}</th>
+                  <th>{t.colInstitution}</th>
+                  <th>{t.colJur}</th>
+                  <th className="num-col">{t.colCommittedBalance}</th>
+                  <th>{t.colLeafSha}</th>
                 </tr>
               </thead>
               <tbody>
@@ -209,8 +213,8 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
         <div className="ledger-card">
           <div className="card-header">
             <div className="card-title-wrap">
-              <span className="card-kicker">CLIENT-SIDE SHA-256 VERIFIER // ZERO-KNOWLEDGE PRIVACY</span>
-              <h2 className="card-title">O(log N) Inclusion Proof Trace: {proof.userId}</h2>
+              <span className="card-kicker">{t.verifierKicker}</span>
+              <h2 className="card-title">{t.verifierTitle(proof.userId)}</h2>
             </div>
             <span className={`tag ${verification.isValid ? "tag-forest" : "tag-crimson"}`}>
               {verification.statusCode}
@@ -220,7 +224,7 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
           <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className={`alert-box ${verification.isValid ? "" : "breach"}`}>
               <span className="alert-box-title">
-                {verification.isValid ? "[OK] CRYPTOGRAPHIC SOLVENCY VERIFIED" : "[BREACH] " + verification.statusCode}
+                {verification.isValid ? t.verifierOkTitle : `[BREACH] ${verification.statusCode}`}
               </span>
               <span>{attackDescription ?? verification.summary}</span>
             </div>
@@ -229,9 +233,9 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
               {/* Leaf Commitment */}
               <div className={`proof-step ${proof.balanceCents >= 0 ? "step-ok" : "step-fail"}`}>
                 <div className="proof-step-head">
-                  <span>STEP 0 // LEAF COMMITMENT (L0-{proof.leafIndex})</span>
+                  <span>{t.verifierStep0Title(proof.leafIndex)}</span>
                   <span className={`tag ${proof.balanceCents >= 0 ? "tag-forest" : "tag-crimson"}`}>
-                    {proof.balanceCents >= 0 ? "RANGE >= 0 OK" : "NEGATIVE RANGE VIOLATION"}
+                    {proof.balanceCents >= 0 ? t.verifierRangeOk : t.verifierRangeBreach}
                   </span>
                 </div>
                 <div className="proof-kv-grid">
@@ -262,7 +266,7 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
                     <div>SIBLING HASH: {shortHash(step.siblingHash, 8, 6)}</div>
                     <div>PARENT SUM: {formatCompactUsd(step.parentSumCents)}</div>
                   </div>
-                  <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)" }}>
+                  <div className="mono hash-wrap" style={{ fontSize: 10, color: "var(--ink-muted)" }}>
                     PARENT SHA-256: {step.parentHash}
                   </div>
                 </div>
@@ -271,12 +275,12 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
               {/* Final Sovereign Root Equality */}
               <div className={`proof-step ${verification.isValid ? "step-ok" : "step-fail"}`}>
                 <div className="proof-step-head">
-                  <span>FINAL ASSERTION // SOVEREIGN ROOT &amp; RESERVE INEQUALITY</span>
+                  <span>{t.verifierFinalTitle}</span>
                   <span className={`tag ${verification.isValid ? "tag-forest" : "tag-crimson"}`}>
                     {verification.isValid ? "PASS" : "REJECTED"}
                   </span>
                 </div>
-                <div className="mono" style={{ fontSize: 10, display: "flex", flexDirection: "column", gap: 3 }}>
+                <div className="mono hash-wrap" style={{ fontSize: 10, display: "flex", flexDirection: "column", gap: 3 }}>
                   <div>PUBLISHED ROOT : {proof.expectedRootHash}</div>
                   <div>COMPUTED ROOT  : {verification.computedRootHash}</div>
                   <div>

@@ -114,4 +114,69 @@ public sealed class ZkLedgerApiTests : IClassFixture<WebApplicationFactory<Progr
         Assert.Equal("SETTLED_ATOMIC", doc.RootElement.GetProperty("status").GetString());
         Assert.Contains("pacs.008.001.10", doc.RootElement.GetProperty("iso20022Pacs008Xml").GetString());
     }
+
+    [Fact]
+    public async Task EpochChainEndpoint_ReturnsContinuous12EpochHistoryAndBaselLcr()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/epoch-chain",
+            new { redemptionShockPercent = 35, marketHaircutPercent = 0 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(12, doc.RootElement.GetProperty("epochCount").GetInt32());
+        Assert.True(doc.RootElement.GetProperty("isChainContinuous").GetBoolean());
+        Assert.Equal("CONTINUOUS_SOLVENT_AND_LIQUID", doc.RootElement.GetProperty("chainVerdict").GetString());
+        Assert.Equal(12, doc.RootElement.GetProperty("epochs").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task EpochChainEndpoint_DetectsRetroactiveTamperAnd60PercentBankRunIlliquidity()
+    {
+        HttpResponseMessage tamperResp = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/epoch-chain",
+            new { redemptionShockPercent = 35, tamperEpochNumber = 105 });
+
+        Assert.Equal(HttpStatusCode.OK, tamperResp.StatusCode);
+        using JsonDocument tamperDoc = JsonDocument.Parse(await tamperResp.Content.ReadAsStringAsync());
+        Assert.False(tamperDoc.RootElement.GetProperty("isChainContinuous").GetBoolean());
+        Assert.Equal(105, tamperDoc.RootElement.GetProperty("firstBrokenEpochNumber").GetInt32());
+        Assert.Equal(8, tamperDoc.RootElement.GetProperty("brokenEpochCount").GetInt32());
+
+        HttpResponseMessage bankRunResp = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/epoch-chain",
+            new { redemptionShockPercent = 60, marketHaircutPercent = 0 });
+
+        Assert.Equal(HttpStatusCode.OK, bankRunResp.StatusCode);
+        using JsonDocument bankRunDoc = JsonDocument.Parse(await bankRunResp.Content.ReadAsStringAsync());
+        Assert.Equal("SOLVENT_BUT_LCR_ILLIQUID", bankRunDoc.RootElement.GetProperty("chainVerdict").GetString());
+        Assert.True(bankRunDoc.RootElement.GetProperty("latestLcrPercent").GetDouble() < 100.0);
+    }
+
+    [Fact]
+    public async Task EpochChainEndpoint_ReturnsBadRequestOnInvalidShockOrEpoch()
+    {
+        HttpResponseMessage badShock = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/epoch-chain",
+            new { redemptionShockPercent = 150 });
+        Assert.Equal(HttpStatusCode.BadRequest, badShock.StatusCode);
+
+        HttpResponseMessage badEpoch = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/epoch-chain",
+            new { redemptionShockPercent = 35, tamperEpochNumber = 999 });
+        Assert.Equal(HttpStatusCode.BadRequest, badEpoch.StatusCode);
+    }
+
+    [Fact]
+    public async Task AttestationEndpoint_ReturnsDeterministicSealedCertificate()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/attestation",
+            new { sampleUserId = "ZUR-CUST-001" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("isSolvent").GetBoolean());
+        Assert.Equal(64, doc.RootElement.GetProperty("attestationSealSha256").GetString()!.Length);
+    }
 }

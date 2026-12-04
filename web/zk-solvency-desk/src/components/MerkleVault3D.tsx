@@ -9,6 +9,7 @@ import {
   formatCompactUsd,
   shortHash,
 } from "../engines/zkLedgerEngine";
+import { Dictionary } from "../i18n/translations";
 
 export type VaultCameraMode = "PYRAMID" | "AUDIT PATH" | "TOP";
 
@@ -22,6 +23,7 @@ interface MerkleVault3DProps {
   onCameraModeChange: (mode: VaultCameraMode) => void;
   compromisedNodeIds: readonly string[];
   activeAttackLabel: string | null;
+  t: Dictionary;
 }
 
 interface NodePosition3D {
@@ -95,6 +97,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   onCameraModeChange,
   compromisedNodeIds,
   activeAttackLabel,
+  t,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [webglOk, setWebglOk] = useState<boolean>(() => checkWebGLSupport());
@@ -153,7 +156,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    container.innerHTML = "";
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -484,14 +487,16 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
     const animate = (now: number) => {
       frameId = requestAnimationFrame(animate);
-      const t = (now - startTime) * 0.001;
+      const elapsedSec = Math.max(0, (now - startTime) * 0.001);
 
-      ring1.rotation.y = t * 0.6;
-      ring1.rotation.x = Math.sin(t * 0.45) * 0.35;
-      ring2.rotation.z = -t * 0.45;
-      ring2.rotation.y = t * 0.22;
+      ring1.rotation.y = elapsedSec * 0.6;
+      ring1.rotation.x = Math.sin(elapsedSec * 0.45) * 0.35;
+      ring2.rotation.z = -elapsedSec * 0.45;
+      ring2.rotation.y = elapsedSec * 0.22;
 
-      const pulseFactor = isBreach ? 1 + Math.sin(t * 7.5) * 0.08 : 1 + Math.sin(t * 3.0) * 0.035;
+      const pulseFactor = isBreach
+        ? 1 + Math.sin(elapsedSec * 7.5) * 0.08
+        : 1 + Math.sin(elapsedSec * 3.0) * 0.035;
       for (const item of pulsingMeshes) {
         item.mesh.scale.setScalar(item.baseScale * pulseFactor);
       }
@@ -499,12 +504,14 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       if (beamSegments.length > 0) {
         const speed = isBreach ? 0.95 : 0.48;
         pulseOrbs.forEach(({ orb, phase }) => {
-          const progress = (t * speed + phase) % 1;
+          const progress = (((elapsedSec * speed + phase) % 1) + 1) % 1;
           const scaled = progress * beamSegments.length;
-          const segIdx = Math.min(beamSegments.length - 1, Math.floor(scaled));
-          const localT = scaled - segIdx;
+          const segIdx = Math.max(0, Math.min(beamSegments.length - 1, Math.floor(scaled)));
+          const localT = Math.max(0, Math.min(1, scaled - segIdx));
           const seg = beamSegments[segIdx];
-          orb.position.lerpVectors(seg.start, seg.end, localT);
+          if (seg) {
+            orb.position.lerpVectors(seg.start, seg.end, localT);
+          }
         });
       }
 
@@ -520,7 +527,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         desiredCamPos.set(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
         targetLook.lerp(new THREE.Vector3(0, 3.2, 0), 0.08);
       } else {
-        const autoYaw = 0.72 + Math.sin(t * 0.18) * 0.22 + userYawOffset;
+        const autoYaw = 0.72 + Math.sin(elapsedSec * 0.18) * 0.22 + userYawOffset;
         const radius = 14.5;
         const y = 8.4 + userPitchOffset * 6;
         desiredCamPos.set(Math.sin(autoYaw) * radius, y, Math.cos(autoYaw) * radius);
@@ -565,19 +572,19 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       )}
 
       <div className="vault-overlay-top">
-        <div className="vault-hud-box">
-          <div className="card-kicker">3D CRYPTOGRAPHIC SOLVENCY VAULT // SHA-256 MERKLE SUM PYRAMID</div>
+        <div className="vault-hud-box vault-hud-info">
+          <div className="card-kicker">{t.vaultKicker}</div>
           <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
-            ACTIVE PATH: {selectedUserId} &rarr; ROOT ({tree.depth} HOPS)
+            {t.vaultActivePath}: {selectedUserId} &rarr; ROOT ({tree.depth} {t.hopsUnit})
           </div>
-          <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 2 }}>
+          <div className="mono vault-hud-hint" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 2 }}>
             {hoveredInfo
-              ? `INSPECTING ${hoveredInfo.userId} | ${hoveredInfo.label} | ${hoveredInfo.balance} | ${hoveredInfo.hash}`
-              : "CLICK ANY 3D LEAF PILLAR TO TRACE INCLUSION PROOF // DRAG TO ORBIT"}
+              ? `${t.vaultInspectPrefix} ${hoveredInfo.userId} | ${hoveredInfo.label} | ${hoveredInfo.balance} | ${hoveredInfo.hash}`
+              : t.vaultHint}
           </div>
         </div>
 
-        <div className="vault-hud-box">
+        <div className="vault-hud-box vault-hud-cam">
           <div className="btn-row">
             {(["PYRAMID", "AUDIT PATH", "TOP"] as VaultCameraMode[]).map((mode) => (
               <button
@@ -595,7 +602,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
       {isBreach && (
         <div className="vault-breach-banner" role="alert">
-          ZK INVARIANT BROKEN // {verification.statusCode}
+          {t.vaultBreachPrefix} {verification.statusCode}
           {activeAttackLabel ? ` // ${activeAttackLabel}` : ""}
         </div>
       )}
@@ -604,20 +611,20 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         <div className="vault-legend">
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: isBreach ? "#be123c" : "#0f4c3a" }} />
-            {isBreach ? "COMPROMISED BRANCH" : "VERIFIED INCLUSION BEAM"}
+            {isBreach ? t.vaultLegendCompromised : t.vaultLegendBeam}
           </span>
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: "#b45309" }} />
-            O(LOG N) PROOF SIBLINGS ({proof.siblings.length})
+            {t.vaultLegendSiblings(proof.siblings.length)}
           </span>
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: "#d6d3cd" }} />
-            ZERO-KNOWLEDGE OPAQUE LEAVES
+            {t.vaultLegendOpaque}
           </span>
         </div>
 
-        <div className="vault-hud-box mono" style={{ fontSize: 10, padding: "5px 10px" }}>
-          ROOT: {shortHash(tree.rootHash, 12, 8)}
+        <div className="vault-hud-box vault-root-pill mono" style={{ fontSize: 10, padding: "5px 10px" }}>
+          ROOT: {shortHash(tree.rootHash, 10, 6)}
         </div>
       </div>
     </div>

@@ -13,15 +13,19 @@ import {
   simulateFraud,
   verifyInclusionAndSolvency,
 } from "./engines/zkLedgerEngine";
+import { buildAndVerifyEpochChain } from "./engines/epochSolvencyEngine";
+import { Locale, TRANSLATIONS } from "./i18n/translations";
 import { VaultCameraMode } from "./components/MerkleVault3D";
 import { ReserveProofChart } from "./components/ReserveProofChart";
 import { WorkbenchMerkleTab } from "./components/WorkbenchMerkleTab";
 import { WorkbenchR1csTab } from "./components/WorkbenchR1csTab";
 import { WorkbenchDvpTab } from "./components/WorkbenchDvpTab";
+import { WorkbenchEpochLcrTab } from "./components/WorkbenchEpochLcrTab";
 
-type WorkbenchTab = "merkle" | "r1cs" | "dvp";
+type WorkbenchTab = "merkle" | "r1cs" | "dvp" | "epoch";
 
 export const App: React.FC = () => {
+  const [locale, setLocale] = useState<Locale>("en");
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("merkle");
   const [selectedUserId, setSelectedUserId] = useState<string>(DEFAULT_ACCOUNTS[0].userId);
   const [onChainReservesCents, setOnChainReservesCents] = useState<number>(
@@ -34,6 +38,13 @@ export const App: React.FC = () => {
   const [r1csUserCount, setR1csUserCount] = useState<number>(100_000);
   const [r1csHashFamily, setR1csHashFamily] = useState<HashCircuitFamily>("Poseidon2");
   const [r1csBitWidth, setR1csBitWidth] = useState<number>(64);
+
+  // Continuous Epoch Chain & Basel III LCR state
+  const [redemptionShockPercent, setRedemptionShockPercent] = useState<number>(35);
+  const [marketHaircutPercent, setMarketHaircutPercent] = useState<number>(0);
+  const [tamperEpochNumber, setTamperEpochNumber] = useState<number | null>(null);
+
+  const t = TRANSLATIONS[locale];
 
   const ledgerState = useMemo(() => {
     if (activeAttack !== null) {
@@ -78,6 +89,17 @@ export const App: React.FC = () => {
     [r1csUserCount, r1csHashFamily, r1csBitWidth]
   );
 
+  const epochChainReport = useMemo(
+    () =>
+      buildAndVerifyEpochChain({
+        redemptionShockPercent,
+        marketHaircutPercent,
+        tamperEpochNumber,
+        latestEpochReservesOverrideCents: activeAttack === null ? onChainReservesCents : null,
+      }),
+    [redemptionShockPercent, marketHaircutPercent, tamperEpochNumber, activeAttack, onChainReservesCents]
+  );
+
   const handleSelectUser = (userId: string) => {
     if (activeAttack === "NegativeBalanceInjection" && userId !== "PHANTOM-NEG-999") {
       setActiveAttack(null);
@@ -106,29 +128,45 @@ export const App: React.FC = () => {
             <div className="brand-title-group">
               <h1 className="brand-title">
                 VERIFLOW ZK-LEDGER
-                <span className="brand-edition">ZURICH AUDIT DESK v1.0</span>
+                <span className="brand-edition">{t.brandEdition}</span>
               </h1>
-              <p className="brand-subtitle">
-                Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree) &amp; Programmable ISO 20022 DvP Clearing Engine
-              </p>
+              <p className="brand-subtitle">{t.brandSubtitle}</p>
             </div>
           </div>
 
           <div className="masthead-telemetry">
+            <div className="lang-toggle" role="group" aria-label="Language Selector">
+              <button
+                type="button"
+                className={`lang-btn ${locale === "en" ? "active" : ""}`}
+                aria-pressed={locale === "en"}
+                onClick={() => setLocale("en")}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`lang-btn ${locale === "vi" ? "active" : ""}`}
+                aria-pressed={locale === "vi"}
+                onClick={() => setLocale("vi")}
+              >
+                VI
+              </button>
+            </div>
             <div className="telemetry-pill">
-              <span className="telemetry-pill-label">AUDIT EPOCH</span>
+              <span className="telemetry-pill-label">{t.auditEpoch}</span>
               <span className="telemetry-pill-value">{ledgerState.tree.epochId}</span>
             </div>
             <div className="telemetry-pill">
-              <span className="telemetry-pill-label">SOVEREIGN ROOT</span>
+              <span className="telemetry-pill-label">{t.sovereignRoot}</span>
               <span className="telemetry-pill-value">
                 {shortHash(ledgerState.tree.rootHash, 8, 6)}
               </span>
             </div>
             <div className={`status-badge ${isBreach ? "breach" : ""}`} role="status">
               {isBreach
-                ? `BREACH // ${ledgerState.verification.statusCode}`
-                : "SOLVENT // ZK PROOF VERIFIED"}
+                ? `${t.statusBreachPrefix} ${ledgerState.verification.statusCode}`
+                : t.statusSolvent}
             </div>
           </div>
         </div>
@@ -138,7 +176,7 @@ export const App: React.FC = () => {
         {/* Top Institutional Telemetry KPI Strip */}
         <section className="kpi-strip" aria-label="Solvency Key Performance Indicators">
           <div className={`kpi-card ${isBreach ? "accent-crimson" : "accent-forest"}`}>
-            <span className="kpi-label">VERIFIED ON-CHAIN RESERVES</span>
+            <span className="kpi-label">{t.kpiReservesLabel}</span>
             <span className={`kpi-value ${isBreach ? "crimson" : "forest"}`}>
               {formatCompactUsd(ledgerState.tree.onChainReservesCents)}
             </span>
@@ -146,51 +184,53 @@ export const App: React.FC = () => {
           </div>
 
           <div className="kpi-card">
-            <span className="kpi-label">MERKLE ROOT LIABILITIES</span>
+            <span className="kpi-label">{t.kpiLiabilitiesLabel}</span>
             <span className="kpi-value">
               {formatCompactUsd(ledgerState.tree.rootSumCents)}
             </span>
             <span className="kpi-meta">
-              {ledgerState.tree.realAccountCount} institutional depositors (depth {ledgerState.tree.depth})
+              {t.kpiDepositorsMeta(ledgerState.tree.realAccountCount, ledgerState.tree.depth)}
             </span>
           </div>
 
           <div className={`kpi-card ${isBreach ? "accent-crimson" : "accent-brass"}`}>
-            <span className="kpi-label">RESERVE COVERAGE RATIO</span>
+            <span className="kpi-label">{t.kpiCoverageLabel}</span>
             <span className={`kpi-value ${isBreach ? "crimson" : "brass"}`}>
               {ledgerState.verification.reserveRatioPercent.toFixed(2)}%
             </span>
             <span className="kpi-meta">
-              Excess buffer: {ledgerState.verification.excessReserveCents >= 0 ? "+" : ""}
+              {t.kpiExcessBuffer}: {ledgerState.verification.excessReserveCents >= 0 ? "+" : ""}
               {formatCompactUsd(ledgerState.verification.excessReserveCents)}
             </span>
           </div>
 
           <div className="kpi-card">
-            <span className="kpi-label">PROOF COMPLEXITY</span>
-            <span className="kpi-value">O(log N) = {ledgerState.proof.siblings.length} HOPS</span>
+            <span className="kpi-label">{t.kpiComplexityLabel}</span>
+            <span className="kpi-value">
+              O(log N) = {ledgerState.proof.siblings.length} {t.hopsUnit}
+            </span>
             <span className="kpi-meta">
-              Groth16 proof: 192 B // {r1csReport.benchmarks[0].proverTimeMs.toFixed(1)} ms
+              Groth16: 192 B // {r1csReport.benchmarks[0].proverTimeMs.toFixed(1)} ms
             </span>
           </div>
 
           <div className={`kpi-card ${isBreach ? "accent-crimson" : "accent-forest"}`}>
-            <span className="kpi-label">INVARIANT VERDICT</span>
+            <span className="kpi-label">{t.kpiVerdictLabel}</span>
             <span className={`kpi-value ${isBreach ? "crimson" : "forest"}`}>
-              {isBreach ? "REJECTED" : "VERIFIED"}
+              {isBreach ? t.verdictRejected : t.verdictVerified}
             </span>
             <span className="kpi-meta">{ledgerState.verification.statusCode}</span>
           </div>
         </section>
 
-        {/* Primary 3-Tab Institutional Workbench Navigation */}
+        {/* Primary 4-Tab Institutional Workbench Navigation */}
         <nav className="tab-rail" aria-label="Workbench Modules">
           <button
             type="button"
             className={`tab-btn ${activeTab === "merkle" ? "active" : ""}`}
             onClick={() => setActiveTab("merkle")}
           >
-            <span>01 // 3D MERKLE SUM TREE &amp; PROOF-OF-SOLVENCY</span>
+            <span className="tab-label">{t.tab01Title}</span>
             <span className="tab-code">SHA-256</span>
           </button>
           <button
@@ -198,7 +238,7 @@ export const App: React.FC = () => {
             className={`tab-btn ${activeTab === "r1cs" ? "active" : ""}`}
             onClick={() => setActiveTab("r1cs")}
           >
-            <span>02 // R1CS CIRCUIT INSPECTOR &amp; GROTH16 / PLONK BENCHMARK</span>
+            <span className="tab-label">{t.tab02Title}</span>
             <span className="tab-code">A * B = C</span>
           </button>
           <button
@@ -206,8 +246,16 @@ export const App: React.FC = () => {
             className={`tab-btn ${activeTab === "dvp" ? "active" : ""}`}
             onClick={() => setActiveTab("dvp")}
           >
-            <span>03 // ISO 20022 ATOMIC DVP CLEARING &amp; AUDIT ATTESTATION</span>
+            <span className="tab-label">{t.tab03Title}</span>
             <span className="tab-code">PACS.008</span>
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === "epoch" ? "active" : ""}`}
+            onClick={() => setActiveTab("epoch")}
+          >
+            <span className="tab-label">{t.tab04Title}</span>
+            <span className="tab-code">BCBS 238</span>
           </button>
         </nav>
 
@@ -227,6 +275,7 @@ export const App: React.FC = () => {
             onTriggerAttack={handleTriggerAttack}
             cameraMode={cameraMode}
             onCameraModeChange={setCameraMode}
+            t={t}
           />
         )}
 
@@ -239,6 +288,7 @@ export const App: React.FC = () => {
             rangeBitWidth={r1csBitWidth}
             onRangeBitWidthChange={setR1csBitWidth}
             report={r1csReport}
+            t={t}
           />
         )}
 
@@ -246,6 +296,21 @@ export const App: React.FC = () => {
           <WorkbenchDvpTab
             tree={ledgerState.tree}
             selectedUserId={ledgerState.effectiveUserId}
+            t={t}
+          />
+        )}
+
+        {activeTab === "epoch" && (
+          <WorkbenchEpochLcrTab
+            report={epochChainReport}
+            redemptionShockPercent={redemptionShockPercent}
+            onRedemptionShockChange={setRedemptionShockPercent}
+            marketHaircutPercent={marketHaircutPercent}
+            onMarketHaircutChange={setMarketHaircutPercent}
+            tamperEpochNumber={tamperEpochNumber}
+            onTamperEpochChange={setTamperEpochNumber}
+            t={t}
+            locale={locale}
           />
         )}
 
@@ -254,17 +319,14 @@ export const App: React.FC = () => {
           tree={ledgerState.tree}
           verification={ledgerState.verification}
           r1cs={r1csReport}
+          t={t}
         />
       </main>
 
       <footer className="app-footer">
         <div className="footer-inner">
-          <span>
-            VERIFLOW ZK-LEDGER // DETERMINISTIC .NET 10 + TYPESCRIPT SHA-256 MERKLE-SUM TWIN
-          </span>
-          <span>
-            ARCHITECT: TRUONG VAN TINH (GITHUB.COM/TVT987/VERIFLOW-ZK-LEDGER) // ZERO-DEPENDENCY LIVE CLIENT VERIFIER
-          </span>
+          <span>{t.footerLeft}</span>
+          <span>{t.footerRight}</span>
         </div>
       </footer>
     </div>

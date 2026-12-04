@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: VeriFlow ZK-Ledger API
-  version: 2.0.0
-  summary: Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree), Continuous Epoch Chain, Basel III LCR & ISO 20022 DvP
+  version: 3.0.0
+  summary: Zero-Knowledge Proof-of-Solvency, Continuous Epoch Chain, Basel III LCR, EU MiCA Art. 36 Ring-Fencing & ISO 20022 DvP
   description: >
     Deterministic cryptographic Proof-of-Solvency, multi-epoch previous-root hash-chained audit
     continuity (#101..#112), BCBS 238 Basel III Liquidity Coverage Ratio (LCR) bank-run stress engine,
-    and programmable Delivery-vs-Payment (DvP Model 1) settlement API built on .NET 10.
+    EU MiCA Regulation (EU) 2023/1114 Article 36/38/54 multi-custodian reserve ring-fencing & concentration
+    risk engine, and programmable Delivery-vs-Payment (DvP Model 1) settlement API built on .NET 10.
   contact:
     name: Truong Van Tinh
     url: https://github.com/tvt987/veriflow-zk-ledger
@@ -164,6 +165,26 @@ paths:
                 $ref: "#/components/schemas/EpochChainReport"
         "400":
           description: Invalid redemption shock, market haircut, or tamper epoch parameter
+
+  /api/v1/solvency/mica-reserve:
+    post:
+      operationId: auditMicaReservePortfolio
+      summary: Audit multi-custodian reserves against EU MiCA Art. 36/38/54 rules and optionally auto-rebalance
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MicaReserveRequest"
+      responses:
+        "200":
+          description: EU MiCA compliance audit scorecard, custodian shares, HHI concentration, rebalance actions, and SHA-256 reserve attestation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MicaReserveAuditReport"
+        "400":
+          description: Invalid negative custodian balance, maturity, or non-positive total reserves
 
   /api/v1/dvp/settle:
     post:
@@ -709,3 +730,128 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EpochSolvencyRecord"
+
+    CustodianReserveAllocation:
+      type: object
+      required: [custodianId, legalName, category, jurisdiction, creditRating, balanceCents, maturityDays, isRingFenced]
+      properties:
+        custodianId:
+          type: string
+        legalName:
+          type: string
+        category:
+          type: string
+          enum: [Tier1GsibBank, SovereignTBill, OnChainCustodyVault]
+        jurisdiction:
+          type: string
+        creditRating:
+          type: string
+        balanceCents:
+          type: integer
+          format: int64
+        maturityDays:
+          type: integer
+        isRingFenced:
+          type: boolean
+
+    MicaReserveRequest:
+      type: object
+      properties:
+        emtTier:
+          type: string
+          enum: [StandardEmt, SignificantEmt]
+          default: SignificantEmt
+        scenarioPreset:
+          type: string
+          enum: [CompliantRingFence, SvbConcentrationBreach, UnderBankedDrift]
+          default: CompliantRingFence
+        autoRebalance:
+          type: boolean
+          default: false
+        totalReservesCents:
+          type: ["integer", "null"]
+          format: int64
+        totalLiabilitiesCents:
+          type: ["integer", "null"]
+          format: int64
+        customAllocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustodianReserveAllocation"
+
+    MicaRuleCheck:
+      type: object
+      properties:
+        ruleCode:
+          type: string
+        articleReference:
+          type: string
+        passed:
+          type: boolean
+        actualValue:
+          type: number
+        thresholdValue:
+          type: number
+        unit:
+          type: string
+        detail:
+          type: string
+
+    MicaReserveAuditReport:
+      type: object
+      properties:
+        schemaVersion:
+          type: string
+        custodianLei:
+          type: string
+        emtTier:
+          type: string
+        scenarioLabel:
+          type: string
+        autoRebalanceApplied:
+          type: boolean
+        totalReservesCents:
+          type: integer
+          format: int64
+        totalLiabilitiesCents:
+          type: integer
+          format: int64
+        reserveCoveragePercent:
+          type: number
+        bankSafeguardedCents:
+          type: integer
+          format: int64
+        bankSafeguardedPercent:
+          type: number
+        requiredBankFloorPercent:
+          type: number
+        maxSingleBankCustodianId:
+          type: string
+        maxSingleBankPercent:
+          type: number
+        singleBankCapPercent:
+          type: number
+        tBillWeightedAvgMaturityDays:
+          type: number
+        maxAllowedWamDays:
+          type: number
+        concentrationHhi:
+          type: integer
+        ringFencedVaultCount:
+          type: integer
+        totalVaultCount:
+          type: integer
+        isMicaCompliant:
+          type: boolean
+        complianceVerdict:
+          type: string
+        breachedRuleCodes:
+          type: array
+          items:
+            type: string
+        reserveAttestationSha256:
+          type: string
+        ruleChecks:
+          type: array
+          items:
+            $ref: "#/components/schemas/MicaRuleCheck"

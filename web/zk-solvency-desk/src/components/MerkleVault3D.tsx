@@ -705,3 +705,5 @@ const FallbackSvgPyramid: React.FC<FallbackProps> = ({
     </svg>
   );
 };
+
+export default MerkleVault3D;

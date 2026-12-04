@@ -21,6 +21,9 @@ export interface Dictionary {
   tab02Title: string;
   tab03Title: string;
   tab04Title: string;
+  tab05Title: string;
+  loadingModule: string;
+  loadingVault3d: string;
   // Tab 01 Merkle
   fraudTitle: string;
   fraudSubtitle: string;
@@ -117,6 +120,33 @@ export interface Dictionary {
   epochLedgerTitle: string;
   epochInspectorKicker: string;
   epochInspectorTitle: (epNum: number) => string;
+  // Tab 05 EU MiCA Art. 36 Multi-Custodian Ring-Fencing
+  micaKicker: string;
+  micaTitle: string;
+  micaTierLabel: string;
+  micaTierStandard: string;
+  micaTierSignificant: string;
+  micaScenarioLabel: string;
+  micaBtnCompliant: string;
+  micaBtnSvbBreach: string;
+  micaBtnUnderBanked: string;
+  micaBtnAutoRebalance: string;
+  micaExportJson: string;
+  micaExportCsv: string;
+  micaExportedTag: string;
+  micaKpiBankFloor: string;
+  micaKpiMaxBank: string;
+  micaKpiTBillWam: string;
+  micaKpiHhi: string;
+  micaChartKicker: string;
+  micaChartTitle: string;
+  micaChartCapLabel: string;
+  micaRulesKicker: string;
+  micaRulesTitle: string;
+  micaVaultsKicker: string;
+  micaVaultsTitle: string;
+  micaRebalanceKicker: string;
+  micaRebalanceTitle: string;
   // Charts & Footer
   chartLeftKicker: string;
   chartLeftTitle: string;
@@ -135,9 +165,9 @@ export interface Dictionary {
 
 export const TRANSLATIONS: Record<Locale, Dictionary> = {
   en: {
-    brandEdition: "ZURICH AUDIT DESK v2.0",
+    brandEdition: "ZURICH AUDIT DESK v3.0",
     brandSubtitle:
-      "Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum Tree), Continuous Epoch Chain, Basel III LCR & ISO 20022 DvP",
+      "Zero-Knowledge Proof-of-Solvency (SHA-256 Merkle Sum), Epoch Chain, Basel III LCR, EU MiCA Art. 36 & ISO 20022 DvP",
     auditEpoch: "AUDIT EPOCH",
     sovereignRoot: "SOVEREIGN ROOT",
     statusSolvent: "SOLVENT // ZK PROOF VERIFIED",
@@ -152,10 +182,13 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     verdictVerified: "VERIFIED",
     verdictRejected: "REJECTED",
     hopsUnit: "HOPS",
-    tab01Title: "01 // 3D MERKLE SUM TREE & PROOF-OF-SOLVENCY",
-    tab02Title: "02 // R1CS CIRCUIT INSPECTOR & GROTH16 / PLONK",
-    tab03Title: "03 // ISO 20022 ATOMIC DVP & AUDIT ATTESTATION",
-    tab04Title: "04 // CONTINUOUS EPOCH SOLVENCY & BASEL III LCR",
+    tab01Title: "01 // 3D MERKLE VAULT & SOLVENCY",
+    tab02Title: "02 // R1CS & GROTH16 BENCH",
+    tab03Title: "03 // ISO 20022 ATOMIC DVP",
+    tab04Title: "04 // EPOCH CHAIN & BASEL LCR",
+    tab05Title: "05 // EU MICA ART. 36 RING-FENCE",
+    loadingModule: "HYDRATING CRYPTOGRAPHIC WORKBENCH CHUNK...",
+    loadingVault3d: "INITIALIZING WEBGL 3D MERKLE SOLVENCY VAULT...",
     fraudTitle: "ADVERSARIAL FRAUD & SOLVENCY STRESS SIMULATOR",
     fraudSubtitle:
       "Test Maxwell / Buterin Proof-of-Solvency invariants against real cryptographic tampering",
@@ -251,6 +284,32 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     epochLedgerTitle: "Epoch #101..#112 Cryptographic Continuity Register",
     epochInspectorKicker: "EPOCH CRYPTOGRAPHIC TRANSCRIPT INSPECTOR",
     epochInspectorTitle: (epNum) => `Epoch #${epNum} Previous-Root Pointer & LCR Proof`,
+    micaKicker: "REGULATION (EU) 2023/1114 // MICA ART. 36, 38 & 54 EMT SAFEGUARDING",
+    micaTitle: "EU MiCA Multi-Custodian Reserve Ring-Fencing & Concentration Risk Engine",
+    micaTierLabel: "E-MONEY TOKEN (EMT) CLASSIFICATION",
+    micaTierStandard: "STANDARD EMT (>= 30% BANKS)",
+    micaTierSignificant: "SIGNIFICANT EMT (>= 60% BANKS)",
+    micaScenarioLabel: "CONCENTRATION RISK & AUTOMATED REBALANCE CONTROLS",
+    micaBtnCompliant: "COMPLIANT RING-FENCE",
+    micaBtnSvbBreach: "SIMULATE SVB-STYLE SINGLE-BANK CONCENTRATION BREACH (48%)",
+    micaBtnUnderBanked: "LOW BANK FLOOR (24%)",
+    micaBtnAutoRebalance: "AUTO-REBALANCE TO MICA-COMPLIANT RING-FENCE",
+    micaExportJson: "EXPORT MICA ATTESTATION JSON",
+    micaExportCsv: "EXPORT SCHEDULE CSV",
+    micaExportedTag: "EXPORTED",
+    micaKpiBankFloor: "CREDIT INSTITUTION DEPOSITS",
+    micaKpiMaxBank: "MAX SINGLE-BANK EXPOSURE",
+    micaKpiTBillWam: "SOVEREIGN T-BILL WAM",
+    micaKpiHhi: "CONCENTRATION INDEX (HHI)",
+    micaChartKicker: "COUNTERPARTY CONCENTRATION TELEMETRY // 25% HARD CAP",
+    micaChartTitle: "Multi-Custodian Reserve Allocation vs MiCA Thresholds",
+    micaChartCapLabel: "25.0% SINGLE-BANK CAP",
+    micaRulesKicker: "STATUTORY RULE ENGINE // 5 MANDATORY MICA CHECKS",
+    micaRulesTitle: "EU MiCA Article 36 / 38 / 54 Compliance Scorecard",
+    micaVaultsKicker: "SEGREGATED MULTI-CUSTODIAN RESERVE REGISTER",
+    micaVaultsTitle: "Tier-1 G-SIB Banks, Sovereign T-Bills & On-Chain MPC Vaults",
+    micaRebalanceKicker: "DETERMINISTIC REBALANCE EXECUTION TRAIL",
+    micaRebalanceTitle: "Automated Ring-Fence Transfers & Duration Roll Log",
     chartLeftKicker: "ANALYTICAL TELEMETRY // CAPITAL ADEQUACY",
     chartLeftTitle: "Reserve Coverage Ratio & Solvency Mandate",
     chartCoverageSuffix: "COVERAGE",
@@ -262,14 +321,15 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     chartRightKicker: (users, hash) => `ZK CIRCUIT TELEMETRY // ${users} ACCOUNTS (${hash})`,
     chartRightTitle: "Proof Cost Comparison: Groth16 vs PLONK vs STARK",
     chartDepthPrefix: "DEPTH",
-    footerLeft: "VERIFLOW ZK-LEDGER v2.0 // DETERMINISTIC .NET 10 + TYPESCRIPT SHA-256 MERKLE-SUM TWIN",
+    footerLeft:
+      "VERIFLOW ZK-LEDGER v3.0 // DETERMINISTIC .NET 10 + TYPESCRIPT SHA-256 MERKLE-SUM, BASEL III LCR & EU MICA TWIN",
     footerRight:
-      "ARCHITECT: TRUONG VAN TINH (GITHUB.COM/TVT987/VERIFLOW-ZK-LEDGER) // ZERO-DEPENDENCY LIVE CLIENT VERIFIER",
+      "ARCHITECT: TRUONG VAN TINH (GITHUB.COM/TVT987/VERIFLOW-ZK-LEDGER) // STRICT OWASP CSP LIVE CLIENT VERIFIER",
   },
   vi: {
-    brandEdition: "BÀN KIỂM TOÁN ZURICH v2.0",
+    brandEdition: "BÀN KIỂM TOÁN ZURICH v3.0",
     brandSubtitle:
-      "Chứng minh Khả năng Thanh toán Zero-Knowledge (Cây Tổng Merkle SHA-256), Chuỗi Kỳ Liên Tục, Basel III LCR & DvP ISO 20022",
+      "Chứng minh Thanh toán ZK (Cây Tổng Merkle SHA-256), Chuỗi Kỳ, Basel III LCR, EU MiCA Điều 36 & DvP ISO 20022",
     auditEpoch: "KỲ KIỂM TOÁN",
     sovereignRoot: "GỐC CHỦ QUYỀN",
     statusSolvent: "ĐỦ THANH TOÁN // ĐÃ XÁC MINH ZK",
@@ -284,10 +344,13 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     verdictVerified: "HỢP LỆ",
     verdictRejected: "BỊ TỪ CHỐI",
     hopsUnit: "BƯỚC",
-    tab01Title: "01 // CÂY TỔNG MERKLE 3D & CHỨNG MINH KHẢ NĂNG THANH TOÁN",
-    tab02Title: "02 // KIỂM ĐỊNH MẠCH R1CS & GROTH16 / PLONK",
-    tab03Title: "03 // THANH TOÁN DVP ISO 20022 & CHỨNG THƯ KIỂM TOÁN",
-    tab04Title: "04 // CHUỖI KỲ KIỂM TOÁN LIÊN TỤC & BASEL III LCR",
+    tab01Title: "01 // KHO MERKLE 3D & THANH TOÁN",
+    tab02Title: "02 // MẠCH R1CS & GROTH16",
+    tab03Title: "03 // DVP NGUYÊN TỬ ISO 20022",
+    tab04Title: "04 // CHUỖI KỲ & BASEL III LCR",
+    tab05Title: "05 // TÁCH BIỆT DỰ TRỮ EU MICA 36",
+    loadingModule: "ĐANG NẠP PHÂN MẢNH BÀN KIỂM TOÁN MẬT MÃ...",
+    loadingVault3d: "ĐANG KHỞI TẠO KHO MERKLE 3D WEBGL...",
     fraudTitle: "MÔ PHỎNG TẤN CÔNG GIAN LẬN & KIỂM TRA SỨC CHỊU ĐỰNG",
     fraudSubtitle:
       "Kiểm thử bất biến Maxwell / Buterin Proof-of-Solvency trước các hành vi giả mạo mật mã",
@@ -383,6 +446,32 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     epochLedgerTitle: "Sổ Đăng ký Tính Liên tục Mật mã Kỳ #101..#112",
     epochInspectorKicker: "BỘ KIỂM ĐỊNH BIÊN BẢN MẬT MÃ THEO KỲ",
     epochInspectorTitle: (epNum) => `Kỳ #${epNum}: Con trỏ Băm Gốc Trước & Chứng minh LCR`,
+    micaKicker: "QUY ĐỊNH (EU) 2023/1114 // MICA ĐIỀU 36, 38 & 54 BẢO VỆ DỰ TRỮ EMT",
+    micaTitle: "Kiểm định Tách biệt Dự trữ Đa Lưu ký EU MiCA & Rủi ro Tập trung Đối tác",
+    micaTierLabel: "PHÂN HẠNG TOKEN TIỀN ĐIỆN TỬ (EMT)",
+    micaTierStandard: "EMT TIÊU CHUẨN (>= 30% NGÂN HÀNG)",
+    micaTierSignificant: "EMT TRỌNG YẾU (>= 60% NGÂN HÀNG)",
+    micaScenarioLabel: "MÔ PHỎNG RỦI RO TẬP TRUNG & TÁI CÂN BẰNG TỰ ĐỘNG",
+    micaBtnCompliant: "TÁCH BIỆT CHUẨN MICA",
+    micaBtnSvbBreach: "MÔ PHỎNG VI PHẠM TẬP TRUNG ĐƠN NGÂN HÀNG KIỂU SVB (48%)",
+    micaBtnUnderBanked: "THIẾU SÀN NGÂN HÀNG (24%)",
+    micaBtnAutoRebalance: "TỰ ĐỘNG TÁI CÂN BẰNG VỀ CHUẨN MICA",
+    micaExportJson: "XUẤT CHỨNG THƯ MICA JSON",
+    micaExportCsv: "XUẤT LỊCH BIỂU CSV",
+    micaExportedTag: "ĐÃ XUẤT",
+    micaKpiBankFloor: "TIỀN GỬI TẠI TỔ CHỨC TÍN DỤNG",
+    micaKpiMaxBank: "RỦI RO TẬP TRUNG 1 NGÂN HÀNG",
+    micaKpiTBillWam: "KỲ HẠN BÌNH QUÂN TÍN PHIẾU",
+    micaKpiHhi: "CHỈ SỐ TẬP TRUNG (HHI)",
+    micaChartKicker: "ĐO LƯỜNG RỦI RO TẬP TRUNG ĐỐI TÁC // TRẦN CỨNG 25%",
+    micaChartTitle: "Phân bổ Dự trữ Đa Lưu ký vs Ngưỡng Quy định MiCA",
+    micaChartCapLabel: "TRẦN 25.0% MỖI NGÂN HÀNG",
+    micaRulesKicker: "ĐỘNG CƠ LUẬT PHÁP LÝ // 5 TIÊU CHÍ BẮT BUỘC MICA",
+    micaRulesTitle: "Bảng Điểm Tuân thủ EU MiCA Điều 36 / 38 / 54",
+    micaVaultsKicker: "SỔ ĐĂNG KÝ DỰ TRỮ ĐA LƯU KÝ TÁCH BIỆT",
+    micaVaultsTitle: "Ngân hàng G-SIB Hạng 1, Tín phiếu Kho bạc & Kho MPC On-Chain",
+    micaRebalanceKicker: "NHẬT KÝ THỰC THI TÁI CÂN BẰNG TẤT ĐỊNH",
+    micaRebalanceTitle: "Lệnh Điều chuyển Tách biệt & Đảo Kỳ hạn Tự động",
     chartLeftKicker: "ĐO LƯỜNG PHÂN TÍCH // AN TOÀN VỐN",
     chartLeftTitle: "Tỷ lệ Bao phủ Dự trữ & Ngưỡng Bắt buộc",
     chartCoverageSuffix: "BAO PHỦ",
@@ -394,8 +483,9 @@ export const TRANSLATIONS: Record<Locale, Dictionary> = {
     chartRightKicker: (users, hash) => `ĐO LƯỜNG MẠCH ZK // ${users} TÀI KHOẢN (${hash})`,
     chartRightTitle: "So sánh Chi phí Chứng minh: Groth16 vs PLONK vs STARK",
     chartDepthPrefix: "ĐỘ SÂU",
-    footerLeft: "VERIFLOW ZK-LEDGER v2.0 // BẢN SONG SINH SHA-256 .NET 10 + TYPESCRIPT TẤT ĐỊNH",
+    footerLeft:
+      "VERIFLOW ZK-LEDGER v3.0 // BẢN SONG SINH SHA-256 .NET 10 + TYPESCRIPT MERKLE-SUM, BASEL III LCR & EU MICA",
     footerRight:
-      "KIẾN TRÚC SƯ: TRƯƠNG VĂN TÌNH (GITHUB.COM/TVT987/VERIFLOW-ZK-LEDGER) // BỘ XÁC MINH TRỰC TIẾP KHÔNG PHỤ THUỘC",
+      "KIẾN TRÚC SƯ: TRƯƠNG VĂN TÌNH (GITHUB.COM/TVT987/VERIFLOW-ZK-LEDGER) // BỘ XÁC MINH TRỰC TIẾP CHUẨN OWASP CSP",
   },
 };

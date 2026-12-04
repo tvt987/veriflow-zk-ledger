@@ -1,20 +1,20 @@
 import React, { useMemo, useState } from "react";
 import {
-  EpochChainReport,
   EpochSolvencyRecord,
+  buildAndVerifyEpochChain,
   exportEpochTranscriptCsv,
 } from "../engines/epochSolvencyEngine";
 import { formatCompactUsd, formatUsdFromCents, shortHash } from "../engines/zkLedgerEngine";
 import { Dictionary, Locale } from "../i18n/translations";
 
 interface WorkbenchEpochLcrTabProps {
-  report: EpochChainReport;
   redemptionShockPercent: number;
   onRedemptionShockChange: (pct: number) => void;
   marketHaircutPercent: number;
   onMarketHaircutChange: (pct: number) => void;
   tamperEpochNumber: number | null;
   onTamperEpochChange: (epochNum: number | null) => void;
+  latestEpochReservesOverrideCents: number | null;
   t: Dictionary;
   locale: Locale;
 }
@@ -23,18 +23,29 @@ const SHOCK_PRESETS = [25, 35, 50, 60] as const;
 const HAIRCUT_PRESETS = [0, 5, 10, 15] as const;
 
 export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
-  report,
   redemptionShockPercent,
   onRedemptionShockChange,
   marketHaircutPercent,
   onMarketHaircutChange,
   tamperEpochNumber,
   onTamperEpochChange,
+  latestEpochReservesOverrideCents,
   t,
   locale,
 }) => {
   const [selectedEpochNum, setSelectedEpochNum] = useState<number>(112);
   const [exportStatus, setExportStatus] = useState<"NONE" | "JSON" | "CSV">("NONE");
+
+  const report = useMemo(
+    () =>
+      buildAndVerifyEpochChain({
+        redemptionShockPercent,
+        marketHaircutPercent,
+        tamperEpochNumber,
+        latestEpochReservesOverrideCents,
+      }),
+    [redemptionShockPercent, marketHaircutPercent, tamperEpochNumber, latestEpochReservesOverrideCents]
+  );
 
   const selectedEpoch: EpochSolvencyRecord = useMemo(() => {
     return (
@@ -754,3 +765,5 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
     </div>
   );
 };
+
+export default WorkbenchEpochLcrTab;

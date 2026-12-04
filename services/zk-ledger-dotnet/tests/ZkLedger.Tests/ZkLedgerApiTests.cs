@@ -179,4 +179,62 @@ public sealed class ZkLedgerApiTests : IClassFixture<WebApplicationFactory<Progr
         Assert.True(doc.RootElement.GetProperty("isSolvent").GetBoolean());
         Assert.Equal(64, doc.RootElement.GetProperty("attestationSealSha256").GetString()!.Length);
     }
+
+    [Fact]
+    public async Task MicaReserveEndpoint_ReturnsCompliantDefaultPortfolio()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/mica-reserve",
+            new { emtTier = "SignificantEmt", scenarioPreset = "CompliantRingFence", autoRebalance = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("isMicaCompliant").GetBoolean());
+        Assert.Equal("MICA_ART36_COMPLIANT", doc.RootElement.GetProperty("complianceVerdict").GetString());
+        Assert.Equal(6, doc.RootElement.GetProperty("custodians").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task MicaReserveEndpoint_SimulatesSvb48PercentBreachOverHttp()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/mica-reserve",
+            new { emtTier = "SignificantEmt", scenarioPreset = "SvbConcentrationBreach", autoRebalance = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("isMicaCompliant").GetBoolean());
+        Assert.Equal(48.0, doc.RootElement.GetProperty("maxSingleBankPercent").GetDouble());
+        Assert.Equal(3, doc.RootElement.GetProperty("breachedRuleCodes").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task MicaReserveEndpoint_AutoRebalancesSvbBreachToCompliantRingFence()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            "/api/v1/solvency/mica-reserve",
+            new { emtTier = "SignificantEmt", scenarioPreset = "SvbConcentrationBreach", autoRebalance = true });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("isMicaCompliant").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("autoRebalanceApplied").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("rebalanceActions").GetArrayLength() > 0);
+    }
+
+    [Fact]
+    public async Task MicaReserveEndpoint_ReturnsBadRequestOnNegativeCustodianBalance()
+    {
+        var payload = new
+        {
+            emtTier = "StandardEmt",
+            customAllocations = new[]
+            {
+                new CustodianReserveAllocation("BAD-1", "Negative Vault", CustodianCategory.Tier1GsibBank, "CH", "A", -500L, 0, true)
+            }
+        };
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/solvency/mica-reserve", payload);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

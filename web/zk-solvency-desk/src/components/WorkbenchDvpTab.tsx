@@ -320,3 +320,5 @@ export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selected
     </div>
   );
 };
+
+export default WorkbenchDvpTab;

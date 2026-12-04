@@ -254,3 +254,5 @@ export const WorkbenchR1csTab: React.FC<WorkbenchR1csTabProps> = ({
     </div>
   );
 };
+
+export default WorkbenchR1csTab;

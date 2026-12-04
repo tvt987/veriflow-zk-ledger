@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { Suspense, lazy, useMemo, useState } from "react";
 import {
   DEFAULT_ACCOUNTS,
   DEFAULT_ON_CHAIN_RESERVES_CENTS,
@@ -13,16 +13,29 @@ import {
   simulateFraud,
   verifyInclusionAndSolvency,
 } from "./engines/zkLedgerEngine";
-import { buildAndVerifyEpochChain } from "./engines/epochSolvencyEngine";
 import { Locale, TRANSLATIONS } from "./i18n/translations";
-import { VaultCameraMode } from "./components/MerkleVault3D";
+import type { VaultCameraMode } from "./components/MerkleVault3D";
 import { ReserveProofChart } from "./components/ReserveProofChart";
 import { WorkbenchMerkleTab } from "./components/WorkbenchMerkleTab";
-import { WorkbenchR1csTab } from "./components/WorkbenchR1csTab";
-import { WorkbenchDvpTab } from "./components/WorkbenchDvpTab";
-import { WorkbenchEpochLcrTab } from "./components/WorkbenchEpochLcrTab";
 
-type WorkbenchTab = "merkle" | "r1cs" | "dvp" | "epoch";
+const WorkbenchR1csTab = lazy(() => import("./components/WorkbenchR1csTab"));
+const WorkbenchDvpTab = lazy(() => import("./components/WorkbenchDvpTab"));
+const WorkbenchEpochLcrTab = lazy(() => import("./components/WorkbenchEpochLcrTab"));
+const WorkbenchMicaTab = lazy(() => import("./components/WorkbenchMicaTab"));
+
+type WorkbenchTab = "merkle" | "r1cs" | "dvp" | "epoch" | "mica";
+
+const LedgerModuleSkeleton: React.FC<{ label: string }> = ({ label }) => (
+  <div className="ledger-card module-skeleton" role="status" aria-live="polite">
+    <div className="skeleton-bar skeleton-bar-lg" />
+    <div className="mono skeleton-label">{label}</div>
+    <div className="skeleton-grid">
+      <div className="skeleton-tile" />
+      <div className="skeleton-tile" />
+      <div className="skeleton-tile" />
+    </div>
+  </div>
+);
 
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>("en");
@@ -87,17 +100,6 @@ export const App: React.FC = () => {
   const r1csReport = useMemo(
     () => analyzeR1csCircuit(r1csUserCount, r1csHashFamily, r1csBitWidth),
     [r1csUserCount, r1csHashFamily, r1csBitWidth]
-  );
-
-  const epochChainReport = useMemo(
-    () =>
-      buildAndVerifyEpochChain({
-        redemptionShockPercent,
-        marketHaircutPercent,
-        tamperEpochNumber,
-        latestEpochReservesOverrideCents: activeAttack === null ? onChainReservesCents : null,
-      }),
-    [redemptionShockPercent, marketHaircutPercent, tamperEpochNumber, activeAttack, onChainReservesCents]
   );
 
   const handleSelectUser = (userId: string) => {
@@ -223,7 +225,7 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* Primary 4-Tab Institutional Workbench Navigation */}
+        {/* Primary 5-Tab Institutional Workbench Navigation */}
         <nav className="tab-rail" aria-label="Workbench Modules">
           <button
             type="button"
@@ -257,6 +259,14 @@ export const App: React.FC = () => {
             <span className="tab-label">{t.tab04Title}</span>
             <span className="tab-code">BCBS 238</span>
           </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === "mica" ? "active" : ""}`}
+            onClick={() => setActiveTab("mica")}
+          >
+            <span className="tab-label">{t.tab05Title}</span>
+            <span className="tab-code">MICA-36</span>
+          </button>
         </nav>
 
         {/* Active Workbench Module */}
@@ -280,38 +290,55 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === "r1cs" && (
-          <WorkbenchR1csTab
-            userCount={r1csUserCount}
-            onUserCountChange={setR1csUserCount}
-            hashFamily={r1csHashFamily}
-            onHashFamilyChange={setR1csHashFamily}
-            rangeBitWidth={r1csBitWidth}
-            onRangeBitWidthChange={setR1csBitWidth}
-            report={r1csReport}
-            t={t}
-          />
+          <Suspense fallback={<LedgerModuleSkeleton label={t.loadingModule} />}>
+            <WorkbenchR1csTab
+              userCount={r1csUserCount}
+              onUserCountChange={setR1csUserCount}
+              hashFamily={r1csHashFamily}
+              onHashFamilyChange={setR1csHashFamily}
+              rangeBitWidth={r1csBitWidth}
+              onRangeBitWidthChange={setR1csBitWidth}
+              report={r1csReport}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {activeTab === "dvp" && (
-          <WorkbenchDvpTab
-            tree={ledgerState.tree}
-            selectedUserId={ledgerState.effectiveUserId}
-            t={t}
-          />
+          <Suspense fallback={<LedgerModuleSkeleton label={t.loadingModule} />}>
+            <WorkbenchDvpTab
+              tree={ledgerState.tree}
+              selectedUserId={ledgerState.effectiveUserId}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {activeTab === "epoch" && (
-          <WorkbenchEpochLcrTab
-            report={epochChainReport}
-            redemptionShockPercent={redemptionShockPercent}
-            onRedemptionShockChange={setRedemptionShockPercent}
-            marketHaircutPercent={marketHaircutPercent}
-            onMarketHaircutChange={setMarketHaircutPercent}
-            tamperEpochNumber={tamperEpochNumber}
-            onTamperEpochChange={setTamperEpochNumber}
-            t={t}
-            locale={locale}
-          />
+          <Suspense fallback={<LedgerModuleSkeleton label={t.loadingModule} />}>
+            <WorkbenchEpochLcrTab
+              redemptionShockPercent={redemptionShockPercent}
+              onRedemptionShockChange={setRedemptionShockPercent}
+              marketHaircutPercent={marketHaircutPercent}
+              onMarketHaircutChange={setMarketHaircutPercent}
+              tamperEpochNumber={tamperEpochNumber}
+              onTamperEpochChange={setTamperEpochNumber}
+              latestEpochReservesOverrideCents={activeAttack === null ? onChainReservesCents : null}
+              t={t}
+              locale={locale}
+            />
+          </Suspense>
+        )}
+
+        {activeTab === "mica" && (
+          <Suspense fallback={<LedgerModuleSkeleton label={t.loadingModule} />}>
+            <WorkbenchMicaTab
+              onChainReservesCents={ledgerState.tree.onChainReservesCents}
+              rootLiabilitiesCents={ledgerState.tree.rootSumCents}
+              t={t}
+              locale={locale}
+            />
+          </Suspense>
         )}
 
         {/* Secondary Analytical SVG Visualization: Reserve Coverage & R1CS Proof Cost */}

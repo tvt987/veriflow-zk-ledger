@@ -338,32 +338,32 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* Workbench Navigation Tabs (Responsive 4-Tab Grid) */
+/* Workbench Navigation Tabs (Responsive 5-Tab Grid) */
 .tab-rail {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border: 1px solid var(--border-hairline);
   background: var(--bg-recessed);
 }
 
 .tab-btn {
   min-width: 0;
-  padding: 12px 14px;
+  padding: 11px 12px;
   border: none;
   border-right: 1px solid var(--border-hairline);
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.025em;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .tab-btn:last-child {
@@ -947,6 +947,73 @@ select {
   border: 1px solid var(--border-hairline);
   max-height: 360px;
   max-width: 100%;
+}
+
+/* Zurich Institutional Skeleton Loaders for React.lazy Suspense */
+.vault-skeleton {
+  height: 490px;
+  background: #f5f2eb;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+}
+
+.module-skeleton {
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skeleton-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--forest);
+  text-transform: uppercase;
+}
+
+.skeleton-bar {
+  height: 12px;
+  background: linear-gradient(90deg, #ece8df 25%, #f7f4ee 50%, #ece8df 75%);
+  background-size: 200% 100%;
+  animation: zurich-shimmer 1.4s ease-in-out infinite;
+  border: 1px solid var(--border-soft);
+}
+
+.skeleton-bar-lg {
+  width: min(360px, 85%);
+}
+
+.skeleton-bar-md {
+  width: min(240px, 65%);
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.skeleton-tile {
+  height: 92px;
+  background: linear-gradient(90deg, #f0ece4 25%, #faf8f3 50%, #f0ece4 75%);
+  background-size: 200% 100%;
+  animation: zurich-shimmer 1.4s ease-in-out infinite;
+  border: 1px solid var(--border-soft);
+}
+
+@keyframes zurich-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* Footer */

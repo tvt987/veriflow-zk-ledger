@@ -18,6 +18,7 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddSingleton<MerkleSumTreeEngine>();
 builder.Services.AddSingleton<EpochSolvencyEngine>();
+builder.Services.AddSingleton<MicaReserveEngine>();
 builder.Services.AddSingleton<R1csCircuitAnalyzer>();
 builder.Services.AddSingleton<Iso20022DvpEngine>();
 
@@ -27,9 +28,9 @@ app.UseCors();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
-    version = "2.0.0",
+    version = "3.0.0",
     service = "veriflow-zk-ledger-api",
-    engine = "SHA-256 Merkle Sum Tree + Epoch Chain + Basel III LCR + ISO 20022 DvP",
+    engine = "SHA-256 Merkle Sum Tree + Epoch Chain + Basel III LCR + EU MiCA Art. 36 + ISO 20022 DvP",
     runtime = ".NET 10",
     epoch = InstitutionalLedgerSeed.DefaultEpochId
 }));
@@ -149,6 +150,29 @@ app.MapPost("/api/v1/solvency/epoch-chain", (EpochChainRequest? request, EpochSo
     }
 });
 
+app.MapPost("/api/v1/solvency/mica-reserve", (MicaReserveRequest? request, MicaReserveEngine micaEngine) =>
+{
+    MicaEmtTier tier = request?.EmtTier ?? MicaEmtTier.SignificantEmt;
+    MicaScenarioPreset scenario = request?.ScenarioPreset ?? MicaScenarioPreset.CompliantRingFence;
+    bool autoRebalance = request?.AutoRebalance ?? false;
+
+    try
+    {
+        MicaReserveAuditReport report = micaEngine.AuditReservePortfolio(
+            customAllocations: request?.CustomAllocations,
+            emtTier: tier,
+            scenarioPreset: scenario,
+            autoRebalance: autoRebalance,
+            totalLiabilitiesCentsOverride: request?.TotalLiabilitiesCents,
+            totalReservesCentsOverride: request?.TotalReservesCents);
+        return Results.Ok(report);
+    }
+    catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException)
+    {
+        return Results.BadRequest(new { error = ex.Message, code = "MICA_RESERVE_INVALID_INPUT" });
+    }
+});
+
 app.MapPost("/api/v1/dvp/settle", (DvpTradeRequest? request, Iso20022DvpEngine dvpEngine) =>
 {
     DvpTradeRequest effective = request ?? InstitutionalLedgerSeed.DefaultDvpTrade();
@@ -199,5 +223,13 @@ public sealed record EpochChainRequest(
     int? TamperEpochNumber = null,
     long RetroactiveErasureCents = 2_500_000_000L,
     long? LatestEpochReservesOverrideCents = null);
+
+public sealed record MicaReserveRequest(
+    MicaEmtTier EmtTier = MicaEmtTier.SignificantEmt,
+    MicaScenarioPreset ScenarioPreset = MicaScenarioPreset.CompliantRingFence,
+    bool AutoRebalance = false,
+    long? TotalReservesCents = null,
+    long? TotalLiabilitiesCents = null,
+    IReadOnlyList<CustodianReserveAllocation>? CustomAllocations = null);
 
 public partial class Program;

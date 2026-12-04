@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import {
   FraudAttackType,
   InclusionProof,
@@ -9,7 +9,9 @@ import {
   shortHash,
 } from "../engines/zkLedgerEngine";
 import { Dictionary } from "../i18n/translations";
-import { MerkleVault3D, VaultCameraMode } from "./MerkleVault3D";
+import type { VaultCameraMode } from "./MerkleVault3D";
+
+const MerkleVault3D = lazy(() => import("./MerkleVault3D"));
 
 interface WorkbenchMerkleTabProps {
   tree: MerkleSumTreeSnapshot;
@@ -125,18 +127,28 @@ export const WorkbenchMerkleTab: React.FC<WorkbenchMerkleTabProps> = ({
           </span>
         </div>
 
-        <MerkleVault3D
-          tree={tree}
-          proof={proof}
-          verification={verification}
-          selectedUserId={selectedUserId}
-          onSelectUser={onSelectUser}
-          cameraMode={cameraMode}
-          onCameraModeChange={onCameraModeChange}
-          compromisedNodeIds={compromisedNodeIds}
-          activeAttackLabel={activeAttackLabel}
-          t={t}
-        />
+        <Suspense
+          fallback={
+            <div className="vault-skeleton" role="status" aria-live="polite">
+              <div className="skeleton-bar skeleton-bar-lg" />
+              <div className="mono skeleton-label">{t.loadingVault3d}</div>
+              <div className="skeleton-bar skeleton-bar-md" />
+            </div>
+          }
+        >
+          <MerkleVault3D
+            tree={tree}
+            proof={proof}
+            verification={verification}
+            selectedUserId={selectedUserId}
+            onSelectUser={onSelectUser}
+            cameraMode={cameraMode}
+            onCameraModeChange={onCameraModeChange}
+            compromisedNodeIds={compromisedNodeIds}
+            activeAttackLabel={activeAttackLabel}
+            t={t}
+          />
+        </Suspense>
       </div>
 
       {/* Lower Split: Institutional Depositor Ledger + O(log N) Cryptographic Proof Trace */}

@@ -10,9 +10,13 @@ import {
 } from "../engines/zkLedgerEngine";
 import { Dictionary } from "../i18n/translations";
 
+export type DvpFaultMode = "NONE" | "CASH_SHORTFALL" | "BOND_SHORTFALL";
+
 interface WorkbenchDvpTabProps {
   tree: MerkleSumTreeSnapshot;
   selectedUserId: string;
+  faultMode: DvpFaultMode;
+  onFaultModeChange: (mode: DvpFaultMode) => void;
   t: Dictionary;
 }
 
@@ -44,13 +48,16 @@ const BOND_PRESETS: readonly BondPreset[] = [
   },
 ];
 
-type FaultMode = "NONE" | "CASH_SHORTFALL" | "BOND_SHORTFALL";
-
-export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({ tree, selectedUserId, t }) => {
+export const WorkbenchDvpTab: React.FC<WorkbenchDvpTabProps> = ({
+  tree,
+  selectedUserId,
+  faultMode,
+  onFaultModeChange: setFaultMode,
+  t,
+}) => {
   const defaultTrade = useMemo(() => createDefaultDvpTrade(), []);
   const [selectedPresetIdx, setSelectedPresetIdx] = useState(0);
   const [quantityUnits, setQuantityUnits] = useState(defaultTrade.quantityUnits);
-  const [faultMode, setFaultMode] = useState<FaultMode>("NONE");
   const [copiedXml, setCopiedXml] = useState(false);
   const [exportedCert, setExportedCert] = useState(false);
 

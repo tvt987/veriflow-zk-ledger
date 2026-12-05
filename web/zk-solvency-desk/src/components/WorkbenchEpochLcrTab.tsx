@@ -393,16 +393,16 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
             >
               {/* Top Legend */}
               <g transform="translate(48, 8)">
-                <rect x={0} y={0} width={10} height={10} fill="#0f4c3a" />
-                <text x={14} y={9} fontSize={9} fontFamily="JetBrains Mono, monospace" fill="#434b47">
+                <rect x={0} y={0} width={10} height={10} fill="var(--forest)" />
+                <text x={14} y={9} fontSize={9} fontFamily="var(--font-mono)" fill="var(--ink-secondary)">
                   SOLVENCY RATIO (%)
                 </text>
-                <rect x={150} y={0} width={10} height={10} fill={isLcrHealthy ? "#b45309" : "#be123c"} />
-                <text x={164} y={9} fontSize={9} fontFamily="JetBrains Mono, monospace" fill="#434b47">
+                <rect x={150} y={0} width={10} height={10} fill={isLcrHealthy ? "var(--brass)" : "var(--crimson)"} />
+                <text x={164} y={9} fontSize={9} fontFamily="var(--font-mono)" fill="var(--ink-secondary)">
                   BASEL III LCR (%)
                 </text>
-                <line x1={296} y1={5} x2={316} y2={5} stroke="#141917" strokeWidth={1.5} strokeDasharray="4 2" />
-                <text x={322} y={9} fontSize={9} fontFamily="JetBrains Mono, monospace" fill="#141917">
+                <line x1={296} y1={5} x2={316} y2={5} stroke="var(--ink-primary)" strokeWidth={1.5} strokeDasharray="4 2" />
+                <text x={322} y={9} fontSize={9} fontFamily="var(--font-mono)" fill="var(--ink-primary)">
                   100% MANDATE
                 </text>
               </g>
@@ -412,14 +412,14 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
                 const y = yForPct(tick);
                 return (
                   <g key={tick}>
-                    <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="#e6e2da" strokeWidth={1} />
+                    <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="var(--border-hairline)" strokeWidth={1} />
                     <text
                       x={padL - 8}
                       y={y + 3}
                       textAnchor="end"
                       fontSize={9}
-                      fontFamily="JetBrains Mono, monospace"
-                      fill="#6f7772"
+                      fontFamily="var(--font-mono)"
+                      fill="var(--ink-muted)"
                     >
                       {tick}%
                     </text>
@@ -454,7 +454,7 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
                 y1={mandateY}
                 x2={chartW - padR}
                 y2={mandateY}
-                stroke="#141917"
+                stroke="var(--ink-primary)"
                 strokeWidth={1.5}
                 strokeDasharray="5 3"
               />
@@ -462,7 +462,7 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
               {/* Solvency Ratio Polyline */}
               <polyline
                 fill="none"
-                stroke="#0f4c3a"
+                stroke="var(--forest)"
                 strokeWidth={2.2}
                 points={solvencyPolyline}
               />
@@ -470,7 +470,7 @@ export const WorkbenchEpochLcrTab: React.FC<WorkbenchEpochLcrTabProps> = ({
               {/* Basel III LCR Polyline */}
               <polyline
                 fill="none"
-                stroke={isLcrHealthy ? "#b45309" : "#be123c"}
+                stroke={isLcrHealthy ? "var(--brass)" : "var(--crimson)"}
                 strokeWidth={2.4}
                 points={lcrPolyline}
               />

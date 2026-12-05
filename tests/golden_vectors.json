@@ -1,0 +1,481 @@
+{
+  "schemaVersion": "veriflow-zk-ledger.golden-vectors/v1.0",
+  "sha256Fips180_4": [
+    {
+      "input": "",
+      "expectedHex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "input": "abc",
+      "expectedHex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "input": "LEAF|salt_zur_01_f9a2|ZUR-CUST-001|4850000000",
+      "expectedHex": "760f890d5df4b7bb4c5200f5785ac6066c74ace88ccd83cb44c7cf7142f21a0e"
+    }
+  ],
+  "merkleSumMini4Leaf": {
+    "epochId": "EPOCH-MINI-4LEAF",
+    "onChainReservesCents": 1150000000,
+    "accounts": [
+      {
+        "userId": "INST-ALPHA",
+        "institutionName": "Alpha Vault AG",
+        "jurisdiction": "CH",
+        "accountSalt": "salt_alpha_01",
+        "balanceCents": 125000000
+      },
+      {
+        "userId": "INST-BETA",
+        "institutionName": "Beta Clearing Ltd",
+        "jurisdiction": "GB",
+        "accountSalt": "salt_beta_02",
+        "balanceCents": 275000000
+      },
+      {
+        "userId": "INST-GAMMA",
+        "institutionName": "Gamma Sovereign Pool",
+        "jurisdiction": "SG",
+        "accountSalt": "salt_gamma_03",
+        "balanceCents": 350000000
+      },
+      {
+        "userId": "INST-DELTA",
+        "institutionName": "Delta Repo Desk",
+        "jurisdiction": "DE",
+        "accountSalt": "salt_delta_04",
+        "balanceCents": 250000000
+      }
+    ],
+    "expectedLeafHashes": [
+      "f219110bd1f5f4002551664b9703baf3d0776c334f52c1a907f2021a5c6113bc",
+      "dd488634b86c173e89e314ac92a0df1d601ceae2170bcb432c13a75cffa0f42d",
+      "eb5408ff1166c37abd4094d983c34f1db390a511578ee23500687d36efc867b4",
+      "d88a8596a39439f3ba49835ed5053ef56dba4e961802c5ef20f7bed69432ad95"
+    ],
+    "expectedLevel1": [
+      {
+        "id": "L1-0",
+        "sumCents": 400000000,
+        "hash": "c6020d987d0aadcb5a7485a66d8d529f9b8047be6528e591cbbe213a96a54867"
+      },
+      {
+        "id": "L1-1",
+        "sumCents": 600000000,
+        "hash": "9a38265de506ab42f261c7c707f1fade62c36bb0f990709437a1fdb9a5f327a3"
+      }
+    ],
+    "expectedRootHash": "7c76f8a15ee5e7c7894208708e0d17a16fc0bfcace2f3d38526b04ec5508c3af",
+    "expectedRootSumCents": 1000000000,
+    "expectedReserveRatioPercent": 115,
+    "expectedIsSolvent": true
+  },
+  "merkleSumZurich16": {
+    "epochId": "EPOCH-2026-Q4-ZURICH-0419",
+    "custodianLei": "549300VERIFLOWZKCH09",
+    "onChainReservesCents": 52480000000,
+    "expectedRootHash": "61e7c82b8a5bd5bd5bb3ba0831c16a4166c85dd7685eaafe9c04f27e7612e923",
+    "expectedRootSumCents": 48250000000,
+    "expectedDepth": 4,
+    "expectedLeafCount": 16,
+    "expectedReserveRatioPercent": 108.77,
+    "expectedIsSolvent": true,
+    "expectedAttestationSealSha256": "d92b6ec483a598a8cbc2f3b51ec7e91b3cb3e0aa541c69f5f308fa9c98d0d251",
+    "levelCheckpoints": {
+      "L0_0": {
+        "hash": "760f890d5df4b7bb4c5200f5785ac6066c74ace88ccd83cb44c7cf7142f21a0e",
+        "sumCents": 4850000000
+      },
+      "L0_7": {
+        "hash": "700e5977eecf58f5bc3337930e7c9fee893ed1fbef7e7e40859adacdd3534b2c",
+        "sumCents": 3475000000
+      },
+      "L0_15": {
+        "hash": "6860beaaacab69e52fff3a26d3f2766094c5568040c03b9aeb97e5af4c5cb857",
+        "sumCents": 540000000
+      },
+      "L1_0": {
+        "hash": "6f6336f65d7093669c2b92dee0be97ccdeb0bac6b640166333fb0a5d421a0fbd",
+        "sumCents": 11075000000
+      },
+      "L2_0": {
+        "hash": "33bd5a415c9dc54df08dd1c221fc4a1eb1fb3b05d140e2398ac9edde76b3787c",
+        "sumCents": 20595000000
+      },
+      "L3_0": {
+        "hash": "f9ce3aa712bceb97b8862818cb23ed9a319f768bdbba890fb8af39a7c6e1729a",
+        "sumCents": 35335000000
+      },
+      "L4_0": {
+        "hash": "61e7c82b8a5bd5bd5bb3ba0831c16a4166c85dd7685eaafe9c04f27e7612e923",
+        "sumCents": 48250000000
+      }
+    },
+    "sampleProofs": [
+      {
+        "epochId": "EPOCH-2026-Q4-ZURICH-0419",
+        "userId": "ZUR-CUST-001",
+        "accountSalt": "salt_zur_01_f9a2",
+        "leafIndex": 0,
+        "balanceCents": 4850000000,
+        "leafHash": "760f890d5df4b7bb4c5200f5785ac6066c74ace88ccd83cb44c7cf7142f21a0e",
+        "siblings": [
+          {
+            "level": 0,
+            "index": 1,
+            "position": "Right",
+            "hash": "981cf97e50b9293865f03a007e20b6ef676ab253f83f7e7a20d44e603f2e93f3",
+            "sumCents": 6225000000
+          },
+          {
+            "level": 1,
+            "index": 1,
+            "position": "Right",
+            "hash": "3059d2822647a68cb126782487ef4a165aca0799c6536d258035a5fc667cb165",
+            "sumCents": 9520000000
+          },
+          {
+            "level": 2,
+            "index": 1,
+            "position": "Right",
+            "hash": "04548f5fec1119c5614c93276a4da4d71dddf5396fe52a167a5f492763b70072",
+            "sumCents": 14740000000
+          },
+          {
+            "level": 3,
+            "index": 1,
+            "position": "Right",
+            "hash": "0d4750cc3fa86364965586cd1126f45b76a9195e7af5f8a21d4254e97c9157e5",
+            "sumCents": 12915000000
+          }
+        ],
+        "expectedRootHash": "61e7c82b8a5bd5bd5bb3ba0831c16a4166c85dd7685eaafe9c04f27e7612e923",
+        "expectedRootSumCents": 48250000000
+      },
+      {
+        "epochId": "EPOCH-2026-Q4-ZURICH-0419",
+        "userId": "ZUR-SNB-008",
+        "accountSalt": "salt_zur_08_1c5e",
+        "leafIndex": 7,
+        "balanceCents": 3475000000,
+        "leafHash": "700e5977eecf58f5bc3337930e7c9fee893ed1fbef7e7e40859adacdd3534b2c",
+        "siblings": [
+          {
+            "level": 0,
+            "index": 6,
+            "position": "Left",
+            "hash": "4d0aad0c977a1ec0be9a924a44a6244241879615bbdcfabb366dd8b590028bbe",
+            "sumCents": 2910000000
+          },
+          {
+            "level": 1,
+            "index": 2,
+            "position": "Left",
+            "hash": "451692283981bd0e1041bb2118bc71b32a2482c5f3e0b1dbfe3cc4bea581060a",
+            "sumCents": 8355000000
+          },
+          {
+            "level": 2,
+            "index": 0,
+            "position": "Left",
+            "hash": "33bd5a415c9dc54df08dd1c221fc4a1eb1fb3b05d140e2398ac9edde76b3787c",
+            "sumCents": 20595000000
+          },
+          {
+            "level": 3,
+            "index": 1,
+            "position": "Right",
+            "hash": "0d4750cc3fa86364965586cd1126f45b76a9195e7af5f8a21d4254e97c9157e5",
+            "sumCents": 12915000000
+          }
+        ],
+        "expectedRootHash": "61e7c82b8a5bd5bd5bb3ba0831c16a4166c85dd7685eaafe9c04f27e7612e923",
+        "expectedRootSumCents": 48250000000
+      },
+      {
+        "epochId": "EPOCH-2026-Q4-ZURICH-0419",
+        "userId": "GVA-BIS-016",
+        "accountSalt": "salt_gva_16_e3b9",
+        "leafIndex": 15,
+        "balanceCents": 540000000,
+        "leafHash": "6860beaaacab69e52fff3a26d3f2766094c5568040c03b9aeb97e5af4c5cb857",
+        "siblings": [
+          {
+            "level": 0,
+            "index": 14,
+            "position": "Left",
+            "hash": "44984e8d6ac6d8382fbcce90d8dd30070eb6fed4b47637aebf0ad1093b3e12b0",
+            "sumCents": 740000000
+          },
+          {
+            "level": 1,
+            "index": 6,
+            "position": "Left",
+            "hash": "0c968663ec6ed2c06731f804ba316de3a6062ba60f60b8bf5ec5a1f63e63d8aa",
+            "sumCents": 2815000000
+          },
+          {
+            "level": 2,
+            "index": 2,
+            "position": "Left",
+            "hash": "5a39dff4a53f7713ff5b800bfa78a32cef5db250e2e001488f4d8f60701d06a4",
+            "sumCents": 8820000000
+          },
+          {
+            "level": 3,
+            "index": 0,
+            "position": "Left",
+            "hash": "f9ce3aa712bceb97b8862818cb23ed9a319f768bdbba890fb8af39a7c6e1729a",
+            "sumCents": 35335000000
+          }
+        ],
+        "expectedRootHash": "61e7c82b8a5bd5bd5bb3ba0831c16a4166c85dd7685eaafe9c04f27e7612e923",
+        "expectedRootSumCents": 48250000000
+      }
+    ]
+  },
+  "maxwellNegativeBalanceRejection": {
+    "attackType": "NegativeBalanceInjection",
+    "deltaCents": 4200000000,
+    "stressedReservesCents": 46000000000,
+    "targetUserId": "PHANTOM-NEG-999",
+    "expectedPoisonedRootHash": "ab0f8745783c379e2b838f8c7659c39124f53e2db6ad758dc806b88f2bd10ce1",
+    "expectedPoisonedRootSumCents": 43510000000,
+    "expectedValid": false,
+    "expectedHasNegativeBalanceViolation": true,
+    "expectedStatusCode": "ZK_RANGE_INVARIANT_BROKEN",
+    "expectedCompromisedNodeIds": [
+      "L0-15",
+      "L1-7",
+      "L2-3",
+      "L3-1",
+      "L4-0"
+    ]
+  },
+  "r1csGateComparison": {
+    "poseidon2GatesPerMerge": 240,
+    "sha256GatesPerMerge": 27280,
+    "reductionRatioRounded2": 113.67,
+    "groth16ProofSizeBytes": 192,
+    "plonkProofSizeBytes": 768,
+    "scenarios": [
+      {
+        "userCount": 16,
+        "treeDepth": 4,
+        "hashFamily": "POSEIDON2",
+        "rangeBitWidth": 64,
+        "hashConstraintsPerMerge": 240,
+        "constraintsPerInclusionProof": 1599,
+        "fullEpochConstraints": 8576,
+        "witnessSizeBytes": 51168,
+        "groth16ProofSizeBytes": 192,
+        "groth16ProverMs": 39.62,
+        "plonkProofSizeBytes": 768,
+        "plonkProverMs": 63.82,
+        "starkProofBytes": 53846,
+        "starkProverMs": 59.4
+      },
+      {
+        "userCount": 16,
+        "treeDepth": 4,
+        "hashFamily": "SHA256",
+        "rangeBitWidth": 64,
+        "hashConstraintsPerMerge": 27280,
+        "constraintsPerInclusionProof": 136799,
+        "fullEpochConstraints": 846816,
+        "witnessSizeBytes": 4377568,
+        "groth16ProofSizeBytes": 192,
+        "groth16ProverMs": 616.44,
+        "plonkProofSizeBytes": 768,
+        "plonkProverMs": 1131.86,
+        "starkProofBytes": 83721,
+        "starkProverMs": 502.91
+      },
+      {
+        "userCount": 100000,
+        "treeDepth": 17,
+        "hashFamily": "POSEIDON2",
+        "rangeBitWidth": 64,
+        "hashConstraintsPerMerge": 240,
+        "constraintsPerInclusionProof": 5590,
+        "fullEpochConstraints": 54699824,
+        "witnessSizeBytes": 178880,
+        "groth16ProofSizeBytes": 192,
+        "groth16ProverMs": 58.91,
+        "plonkProofSizeBytes": 768,
+        "plonkProverMs": 98.74,
+        "starkProofBytes": 60851,
+        "starkProverMs": 78.63
+      },
+      {
+        "userCount": 100000,
+        "treeDepth": 17,
+        "hashFamily": "SHA256",
+        "rangeBitWidth": 64,
+        "hashConstraintsPerMerge": 27280,
+        "constraintsPerInclusionProof": 492310,
+        "fullEpochConstraints": 5462672784,
+        "witnessSizeBytes": 15753920,
+        "groth16ProofSizeBytes": 192,
+        "groth16ProverMs": 2112.17,
+        "plonkProofSizeBytes": 768,
+        "plonkProverMs": 3908.73,
+        "starkProofBytes": 94886,
+        "starkProverMs": 1612.02
+      },
+      {
+        "userCount": 1000000,
+        "treeDepth": 20,
+        "hashFamily": "POSEIDON2",
+        "rangeBitWidth": 64,
+        "hashConstraintsPerMerge": 240,
+        "constraintsPerInclusionProof": 6511,
+        "fullEpochConstraints": 546999824,
+        "witnessSizeBytes": 208352,
+        "groth16ProofSizeBytes": 192,
+        "groth16ProverMs": 63.08,
+        "plonkProofSizeBytes": 768,
+        "plonkProverMs": 106.39,
+        "starkProofBytes": 61779,
+        "starkProverMs": 82.33
+      }
+    ]
+  },
+  "iso20022DvpConservation": {
+    "tradeId": "DVP-CH-2026-009412",
+    "isin": "CH0557778310",
+    "currency": "CHF",
+    "quantityUnits": 25000,
+    "unitPriceCents": 101400,
+    "expectedNotionalCents": 2535000000,
+    "expectedUetr": "a59fee86-68c8-4ad7-a6fd-11d8cb3b1951",
+    "settledCase": {
+      "simulateCashShortfall": false,
+      "simulateBondShortfall": false,
+      "expectedStatus": "SETTLED_ATOMIC",
+      "expectedIsAtomicSuccess": true,
+      "expectedCommitmentHash": "53b63ede46188acd597eb9de46fbe7e5514d5a6d0493028df9c31721abb06007",
+      "expectedPreTotalCashCents": 8325000000,
+      "expectedPostTotalCashCents": 8325000000,
+      "expectedPreTotalBonds": 97000,
+      "expectedPostTotalBonds": 97000,
+      "expectedBuyerCashAfterCents": 2315000000,
+      "expectedSellerCashAfterCents": 6010000000,
+      "expectedBuyerBondsAfter": 37000,
+      "expectedSellerBondsAfter": 60000
+    },
+    "cashShortfallRollbackCase": {
+      "simulateCashShortfall": true,
+      "simulateBondShortfall": false,
+      "expectedStatus": "REJECTED_ROLLED_BACK",
+      "expectedIsAtomicSuccess": false,
+      "expectedCommitmentHash": "e84e6908930505f2e7b972cf683a61365700111e3895226f49d2cb8ea41fc553",
+      "expectedPreTotalCashCents": 5510000000,
+      "expectedPostTotalCashCents": 5510000000,
+      "expectedPreTotalBonds": 97000,
+      "expectedPostTotalBonds": 97000,
+      "expectedBuyerCashAfterCents": 2035000000,
+      "expectedSellerCashAfterCents": 3475000000,
+      "expectedBuyerBondsAfter": 12000,
+      "expectedSellerBondsAfter": 85000
+    },
+    "bondShortfallRollbackCase": {
+      "simulateCashShortfall": false,
+      "simulateBondShortfall": true,
+      "expectedStatus": "REJECTED_ROLLED_BACK",
+      "expectedIsAtomicSuccess": false,
+      "expectedCommitmentHash": "e84e6908930505f2e7b972cf683a61365700111e3895226f49d2cb8ea41fc553",
+      "expectedPreTotalCashCents": 8325000000,
+      "expectedPostTotalCashCents": 8325000000,
+      "expectedPreTotalBonds": 32000,
+      "expectedPostTotalBonds": 32000,
+      "expectedBuyerCashAfterCents": 4850000000,
+      "expectedSellerCashAfterCents": 3475000000,
+      "expectedBuyerBondsAfter": 12000,
+      "expectedSellerBondsAfter": 20000
+    }
+  },
+  "baselIiiLcrVectors": [
+    {
+      "totalLiabilitiesCents": 48250000000,
+      "onChainReservesCents": 52480000000,
+      "redemptionShockPercent": 35,
+      "marketHaircutPercent": 0,
+      "totalEligibleHqlaCents": 23930880000,
+      "net30DayCashOutflowCents": 14957500000,
+      "liquidityBufferCents": 8973380000,
+      "lcrPercent": 159.99,
+      "isLcrCompliant": true,
+      "lcrStatusCode": "LCR_COMPLIANT",
+      "level1EligibleCents": 14694400000,
+      "level2AEligibleCents": 7137280000,
+      "level2BEligibleCents": 2099200000,
+      "nonHqlaTermCents": 25190400000,
+      "level2CapAdjustmentCents": 0
+    },
+    {
+      "totalLiabilitiesCents": 48250000000,
+      "onChainReservesCents": 52480000000,
+      "redemptionShockPercent": 50,
+      "marketHaircutPercent": 0,
+      "totalEligibleHqlaCents": 23930880000,
+      "net30DayCashOutflowCents": 22195000000,
+      "liquidityBufferCents": 1735880000,
+      "lcrPercent": 107.82,
+      "isLcrCompliant": true,
+      "lcrStatusCode": "LCR_WATCH_BUFFER",
+      "level1EligibleCents": 14694400000,
+      "level2AEligibleCents": 7137280000,
+      "level2BEligibleCents": 2099200000,
+      "nonHqlaTermCents": 25190400000,
+      "level2CapAdjustmentCents": 0
+    },
+    {
+      "totalLiabilitiesCents": 48250000000,
+      "onChainReservesCents": 52480000000,
+      "redemptionShockPercent": 60,
+      "marketHaircutPercent": 15,
+      "totalEligibleHqlaCents": 21490560000,
+      "net30DayCashOutflowCents": 27020000000,
+      "liquidityBufferCents": -5529440000,
+      "lcrPercent": 79.54,
+      "isLcrCompliant": false,
+      "lcrStatusCode": "LCR_BREACH_ILLIQUID",
+      "level1EligibleCents": 14143360000,
+      "level2AEligibleCents": 5877760000,
+      "level2BEligibleCents": 1469440000,
+      "nonHqlaTermCents": 25190400000,
+      "level2CapAdjustmentCents": 0
+    },
+    {
+      "totalLiabilitiesCents": 24500000000,
+      "onChainReservesCents": 50000000000,
+      "redemptionShockPercent": 35,
+      "marketHaircutPercent": 5,
+      "totalEligibleHqlaCents": 22025000000,
+      "net30DayCashOutflowCents": 7595000000,
+      "liquidityBufferCents": 14430000000,
+      "lcrPercent": 289.99,
+      "isLcrCompliant": true,
+      "lcrStatusCode": "LCR_COMPLIANT",
+      "level1EligibleCents": 13825000000,
+      "level2AEligibleCents": 6400000000,
+      "level2BEligibleCents": 1800000000,
+      "nonHqlaTermCents": 24000000000,
+      "level2CapAdjustmentCents": 0
+    }
+  ],
+  "epochHashChainGenesisHash": "6f344f2ba4578cfd7a4a3060cbdfc3ca454d9ee86fbfd4838c3a61070245487b",
+  "replayPrngVectors": [
+    {
+      "seed": 42,
+      "draws": 16,
+      "expectedHex8": "4f2ed286"
+    },
+    {
+      "seed": 20261205,
+      "draws": 16,
+      "expectedHex8": "bc795593"
+    }
+  ]
+}

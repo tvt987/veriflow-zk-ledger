@@ -301,20 +301,20 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
             >
               {/* Legend */}
               <g transform="translate(8, 8)">
-                <rect x={0} y={0} width={9} height={9} fill="#0f4c3a" />
-                <text x={13} y={8} fontSize={8.5} fontFamily="JetBrains Mono, monospace" fill="#434b47">
+                <rect x={0} y={0} width={9} height={9} fill="var(--forest)" />
+                <text x={13} y={8} fontSize={8.5} fontFamily="var(--font-mono)" fill="var(--ink-secondary)">
                   G-SIB BANK
                 </text>
-                <rect x={92} y={0} width={9} height={9} fill="#b45309" />
-                <text x={105} y={8} fontSize={8.5} fontFamily="JetBrains Mono, monospace" fill="#434b47">
+                <rect x={92} y={0} width={9} height={9} fill="var(--brass)" />
+                <text x={105} y={8} fontSize={8.5} fontFamily="var(--font-mono)" fill="var(--ink-secondary)">
                   SOV T-BILL
                 </text>
-                <rect x={186} y={0} width={9} height={9} fill="#525b56" />
-                <text x={199} y={8} fontSize={8.5} fontFamily="JetBrains Mono, monospace" fill="#434b47">
+                <rect x={186} y={0} width={9} height={9} fill="#64748b" />
+                <text x={199} y={8} fontSize={8.5} fontFamily="var(--font-mono)" fill="var(--ink-secondary)">
                   MPC VAULT
                 </text>
-                <rect x={274} y={0} width={9} height={9} fill="#be123c" />
-                <text x={287} y={8} fontSize={8.5} fontFamily="JetBrains Mono, monospace" fill="#be123c">
+                <rect x={274} y={0} width={9} height={9} fill="var(--crimson)" />
+                <text x={287} y={8} fontSize={8.5} fontFamily="var(--font-mono)" fill="var(--crimson)">
                   MICA BREACH
                 </text>
               </g>
@@ -330,7 +330,7 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                       y1={28}
                       x2={gx}
                       y2={228}
-                      stroke={isCap ? "#be123c" : "#e6e2da"}
+                      stroke={isCap ? "var(--crimson)" : "var(--border-hairline)"}
                       strokeWidth={isCap ? 1.6 : 1}
                       strokeDasharray={isCap ? "4 2" : "2 3"}
                     />
@@ -340,8 +340,8 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                       textAnchor="middle"
                       fontSize={8.5}
                       fontWeight={isCap ? 700 : 500}
-                      fontFamily="JetBrains Mono, monospace"
-                      fill={isCap ? "#be123c" : "#6f7772"}
+                      fontFamily="var(--font-mono)"
+                      fill={isCap ? "var(--crimson)" : "var(--ink-muted)"}
                     >
                       {pct}%
                     </text>
@@ -356,8 +356,8 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                 textAnchor="middle"
                 fontSize={8.5}
                 fontWeight={700}
-                fontFamily="JetBrains Mono, monospace"
-                fill="#be123c"
+                fontFamily="var(--font-mono)"
+                fill="var(--crimson)"
               >
                 {t.micaChartCapLabel}
               </text>
@@ -368,12 +368,12 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                 const barW = Math.min(barMaxW, Math.max(4, (c.sharePercent / scaleMaxPct) * barMaxW));
                 const isViolating = c.exceedsSingleBankCap || c.exceedsWamGuideline || !c.isRingFenced;
                 const fillColor = isViolating
-                  ? "#be123c"
+                  ? "var(--crimson)"
                   : c.category === "Tier1GsibBank"
-                  ? "#0f4c3a"
+                  ? "var(--forest)"
                   : c.category === "SovereignTBill"
-                  ? "#b45309"
-                  : "#525b56";
+                  ? "var(--brass)"
+                  : "#64748b";
 
                 return (
                   <g key={c.custodianId}>
@@ -382,8 +382,8 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                       y={rowY + 11}
                       fontSize={9.5}
                       fontWeight={700}
-                      fontFamily="JetBrains Mono, monospace"
-                      fill={isViolating ? "#be123c" : "#141917"}
+                      fontFamily="var(--font-mono)"
+                      fill={isViolating ? "var(--crimson)" : "var(--ink-primary)"}
                     >
                       {c.custodianId}
                     </text>
@@ -391,20 +391,20 @@ export const WorkbenchMicaTab: React.FC<WorkbenchMicaTabProps> = ({
                       x={8}
                       y={rowY + 22}
                       fontSize={8}
-                      fontFamily="JetBrains Mono, monospace"
-                      fill="#6f7772"
+                      fontFamily="var(--font-mono)"
+                      fill="var(--ink-muted)"
                     >
                       {categoryLabel(c.category)}{c.maturityDays > 0 ? ` (${c.maturityDays}d)` : ""}
                     </text>
-                    <rect x={barX} y={rowY + 2} width={barMaxW} height={19} fill="#f4f0e8" stroke="#e2ddd3" />
+                    <rect x={barX} y={rowY + 2} width={barMaxW} height={19} fill="var(--bg-recessed)" stroke="var(--border-hairline)" />
                     <rect x={barX} y={rowY + 2} width={barW} height={19} fill={fillColor} />
                     <text
                       x={barX + barMaxW + 8}
                       y={rowY + 15}
                       fontSize={9.5}
                       fontWeight={700}
-                      fontFamily="JetBrains Mono, monospace"
-                      fill={isViolating ? "#be123c" : "#141917"}
+                      fontFamily="var(--font-mono)"
+                      fill={isViolating ? "var(--crimson)" : "var(--ink-primary)"}
                     >
                       {c.sharePercent.toFixed(1)}%
                     </text>

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import {
+  DvpSettlementResult,
+  HashCircuitFamily,
   InclusionProof,
   MerkleSumNode,
   MerkleSumTreeSnapshot,
@@ -9,23 +11,43 @@ import {
   formatCompactUsd,
   shortHash,
 } from "../engines/zkLedgerEngine";
-import { Dictionary } from "../i18n/translations";
+import { Dictionary, Locale } from "../i18n/translations";
+import { ClientPerfTelemetryGuard } from "../utils/clientPerfTelemetryGuard";
+import { clampFrameDelta, expDampAlpha } from "../utils/studioMotion";
 import {
-  FpsTelemetryAccumulator,
-  clampFrameDelta,
-  disposeThreeSceneResources,
-  expDampAlpha,
-} from "../utils/studioMotion";
+  VaultLightingMode,
+  ZkStagePmremController,
+  createZkStagePbrLibrary,
+  detectVaultRenderTier,
+  normalizeGeometryBoxUvs,
+} from "./zkStageMaterials";
+import {
+  createChamferedSquareTerraceGeometry,
+  createFacetedEmeraldCrystalGeometry,
+} from "./zkStageGeometries";
+import {
+  collectAndPublishStageMetrics,
+  createDvpEscrowBeamMaterial,
+  createGroth16ProofRingMaterial,
+  createMerkleCrystalZigguratMaterial,
+  createVaultObsidianFloorMaterial,
+  createVaultSectionCutawayMaterial,
+  evaluateHeroFrustumLineOfSight,
+} from "./zkStageShaders";
 
-export type VaultCameraMode = "PYRAMID" | "AUDIT PATH" | "TOP";
+export type VaultCameraMode = "SOLVENCY" | "PROOF_PATH" | "DVP_ESCROW" | "CUTAWAY";
 
-const CAMERA_PRESETS: Record<VaultCameraMode, { radius: number; y: number; lookY: number }> = {
-  PYRAMID: { radius: 14.5, y: 8.4, lookY: 3.0 },
-  "AUDIT PATH": { radius: 11.4, y: 6.2, lookY: 3.2 },
-  TOP: { radius: 0.8, y: 17.5, lookY: 2.2 },
+const CAMERA_PRESETS: Record<
+  VaultCameraMode,
+  { radius: number; y: number; lookY: number; yawBias: number }
+> = {
+  SOLVENCY: { radius: 14.3, y: 6.95, lookY: 2.32, yawBias: 0.68 },
+  PROOF_PATH: { radius: 11.2, y: 5.4, lookY: 2.38, yawBias: 0.36 },
+  DVP_ESCROW: { radius: 12.0, y: 6.0, lookY: 1.95, yawBias: -0.52 },
+  CUTAWAY: { radius: 10.0, y: 5.05, lookY: 2.48, yawBias: 0.18 },
 };
 
-interface MerkleVault3DProps {
+export interface MerkleVault3DProps {
   tree: MerkleSumTreeSnapshot;
   proof: InclusionProof;
   verification: VerificationReport;
@@ -33,6 +55,10 @@ interface MerkleVault3DProps {
   onSelectUser: (userId: string) => void;
   cameraMode: VaultCameraMode;
   onCameraModeChange: (mode: VaultCameraMode) => void;
+  lightingMode: VaultLightingMode;
+  onToggleLightingMode: () => void;
+  r1csHashFamily: HashCircuitFamily;
+  dvpResult: DvpSettlementResult;
   compromisedNodeIds: readonly string[];
   activeAttackLabel: string | null;
   t: Dictionary;
@@ -40,7 +66,7 @@ interface MerkleVault3DProps {
   onTogglePause?: () => void;
   cameraResetSeq?: number;
   onResetCamera?: () => void;
-  locale?: "en" | "vi";
+  locale?: Locale;
 }
 
 interface NodePosition3D {
@@ -48,20 +74,26 @@ interface NodePosition3D {
   pos: THREE.Vector3;
 }
 
-function computePyramidPositions(tree: MerkleSumTreeSnapshot): Map<string, NodePosition3D> {
+interface HoveredPedestalCard {
+  leafIdx: number;
+  userId: string;
+  institutionName: string;
+  balanceLabel: string;
+  hashShort: string;
+  roleLabel: string;
+}
+
+function computeZigguratPositions(tree: MerkleSumTreeSnapshot): Map<string, NodePosition3D> {
   const map = new Map<string, NodePosition3D>();
-  const spacing = 2.65;
-  const levelHeight = 1.48;
+  const spacing = 2.62;
+  const baseLeafY = 0.78;
+  const levelStepY = 0.96;
 
   const leaves = tree.levels[0];
-  const gridDim = Math.round(Math.sqrt(leaves.length));
-  const isSquare = gridDim * gridDim === leaves.length;
-
   leaves.forEach((leaf, idx) => {
     let x = 0;
     let z = 0;
-    if (isSquare && leaves.length === 16) {
-      // Exact 2D Morton Z-order so every binary pair is spatially adjacent
+    if (leaves.length === 16) {
       const gx = (idx & 1 ? 1 : 0) + (idx & 4 ? 2 : 0);
       const gz = (idx & 2 ? 1 : 0) + (idx & 8 ? 2 : 0);
       x = (gx - 1.5) * spacing;
@@ -73,7 +105,7 @@ function computePyramidPositions(tree: MerkleSumTreeSnapshot): Map<string, NodeP
       x = (col - (cols - 1) / 2) * spacing;
       z = (row - (Math.ceil(leaves.length / cols) - 1) / 2) * spacing;
     }
-    map.set(leaf.id, { node: leaf, pos: new THREE.Vector3(x, 0.45, z) });
+    map.set(leaf.id, { node: leaf, pos: new THREE.Vector3(x, baseLeafY, z) });
   });
 
   for (let lvl = 1; lvl < tree.levels.length; lvl++) {
@@ -81,10 +113,8 @@ function computePyramidPositions(tree: MerkleSumTreeSnapshot): Map<string, NodeP
     levelNodes.forEach((node, idx) => {
       const leftPos = map.get(`L${lvl - 1}-${idx * 2}`)?.pos ?? new THREE.Vector3();
       const rightPos = map.get(`L${lvl - 1}-${idx * 2 + 1}`)?.pos ?? new THREE.Vector3();
-      const mid = new THREE.Vector3()
-        .addVectors(leftPos, rightPos)
-        .multiplyScalar(0.5);
-      mid.y = 0.45 + lvl * levelHeight;
+      const mid = new THREE.Vector3().addVectors(leftPos, rightPos).multiplyScalar(0.5);
+      mid.y = baseLeafY + lvl * levelStepY;
       map.set(node.id, { node, pos: mid });
     });
   }
@@ -95,13 +125,20 @@ function computePyramidPositions(tree: MerkleSumTreeSnapshot): Map<string, NodeP
 function checkWebGLSupport(): boolean {
   try {
     const canvas = document.createElement("canvas");
-    return !!(
+    return Boolean(
       window.WebGLRenderingContext &&
-      (canvas.getContext("webgl2") || canvas.getContext("webgl"))
+        (canvas.getContext("webgl2") || canvas.getContext("webgl"))
     );
   } catch {
     return false;
   }
+}
+
+interface StageImperativeHandles {
+  syncScene: () => void;
+  setPaused: (paused: boolean) => void;
+  adjustZoom: (delta: number) => number;
+  resetOrbit: () => number;
 }
 
 export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
@@ -112,6 +149,10 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   onSelectUser,
   cameraMode,
   onCameraModeChange,
+  lightingMode,
+  onToggleLightingMode,
+  r1csHashFamily,
+  dvpResult,
   compromisedNodeIds,
   activeAttackLabel,
   t,
@@ -123,58 +164,92 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
-  const syncLoopRef = useRef<(() => void) | null>(null);
-  const resetOrbitRef = useRef<(() => void) | null>(null);
+  const stageRef = useRef<StageImperativeHandles | null>(null);
+
   const [webglOk, setWebglOk] = useState<boolean>(() => checkWebGLSupport());
-  const [hoveredInfo, setHoveredInfo] = useState<{
-    userId: string;
-    label: string;
-    balance: string;
-    hash: string;
-  } | null>(null);
-
-  const onSelectRef = useRef(onSelectUser);
-  onSelectRef.current = onSelectUser;
-
-  const cameraModeRef = useRef<VaultCameraMode>(cameraMode);
-  cameraModeRef.current = cameraMode;
-
-  const isPausedRef = useRef<boolean>(isPaused);
-  isPausedRef.current = isPaused;
-
-  useEffect(() => {
-    syncLoopRef.current?.();
-  }, [isPaused]);
-
-  useEffect(() => {
-    if (cameraResetSeq > 0) {
-      resetOrbitRef.current?.();
-    }
-  }, [cameraResetSeq]);
+  const [zoomPct, setZoomPct] = useState<number>(100);
+  const [hoveredLeafIdx, setHoveredLeafIdx] = useState<number | null>(null);
 
   const pathNodeSet = useMemo(
     () => new Set(collectPathNodeIds(proof.leafIndex, tree.depth)),
     [proof.leafIndex, tree.depth]
   );
-
   const siblingNodeSet = useMemo(
     () => new Set(proof.siblings.map((s) => `L${s.level}-${s.index}`)),
     [proof.siblings]
   );
-
   const compromisedSet = useMemo(() => new Set(compromisedNodeIds), [compromisedNodeIds]);
   const isBreach = !verification.isValid;
 
-  const activeLeafAzimuth = useMemo(() => {
-    const positions = computePyramidPositions(tree);
-    const leafPos = positions.get(`L0-${proof.leafIndex}`)?.pos;
-    if (!leafPos) return 0.78;
-    return Math.atan2(leafPos.x, leafPos.z);
-  }, [tree, proof.leafIndex]);
+  // Dynamic hover callout derived from live props (Rule 7: never stale after click-to-mutate!)
+  const hoveredCard: HoveredPedestalCard | null = useMemo(() => {
+    if (hoveredLeafIdx === null) return null;
+    const leaf = tree.levels[0]?.[hoveredLeafIdx];
+    const acct = tree.accounts[hoveredLeafIdx];
+    if (!leaf || !acct) return null;
+    const onPath = pathNodeSet.has(leaf.id);
+    const isSib = siblingNodeSet.has(leaf.id);
+    const isTampered = leaf.isTampered || compromisedSet.has(leaf.id) || acct.balanceCents < 0;
+    const roleLabel = isTampered
+      ? locale === "vi"
+        ? "LÁ BỊ GIẢ MẠO"
+        : "COMPROMISED LEAF"
+      : onPath
+      ? locale === "vi"
+        ? "ĐANG XÁC MINH"
+        : "ACTIVE PROOF LEAF"
+      : isSib
+      ? locale === "vi"
+        ? "NHÁNH KỀ O(LOG N)"
+        : "PROOF SIBLING"
+      : locale === "vi"
+      ? "LÁ ẨN DANH ZK"
+      : "ZK OPAQUE LEAF";
+    return {
+      leafIdx: hoveredLeafIdx,
+      userId: acct.userId,
+      institutionName: acct.institutionName,
+      balanceLabel: formatCompactUsd(acct.balanceCents),
+      hashShort: shortHash(leaf.hash, 8, 6),
+      roleLabel,
+    };
+  }, [hoveredLeafIdx, tree, pathNodeSet, siblingNodeSet, compromisedSet, locale]);
 
-  const activeAzimuthRef = useRef(activeLeafAzimuth);
-  activeAzimuthRef.current = activeLeafAzimuth;
+  // Keep latest props in a mutable ref so the persistent WebGL2 stage never unmounts!
+  const latestPropsRef = useRef({
+    tree,
+    proof,
+    verification,
+    selectedUserId,
+    onSelectUser,
+    cameraMode,
+    lightingMode,
+    r1csHashFamily,
+    dvpResult,
+    pathNodeSet,
+    siblingNodeSet,
+    compromisedSet,
+    isBreach,
+    isPaused,
+  });
+  latestPropsRef.current = {
+    tree,
+    proof,
+    verification,
+    selectedUserId,
+    onSelectUser,
+    cameraMode,
+    lightingMode,
+    r1csHashFamily,
+    dvpResult,
+    pathNodeSet,
+    siblingNodeSet,
+    compromisedSet,
+    isBreach,
+    isPaused,
+  };
 
+  // Mount persistent WebGL2 Renderer + Scene ONCE (canvasStayedMounted === true across all interactions!)
   useEffect(() => {
     if (!webglOk) return;
     const container = hostRef.current;
@@ -182,503 +257,1015 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        preserveDrawingBuffer: false, // Rule 10 mandatory: never true!
+      });
     } catch {
       setWebglOk(false);
       return;
     }
 
-    const width = container.clientWidth || 720;
-    const height = container.clientHeight || 480;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
+    const gl = renderer.getContext();
+    const gl2 =
+      typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext
+        ? gl
+        : null;
+    const tierProfile = detectVaultRenderTier(gl);
+    const tierLabel = tierProfile.tier === "balanced-swiftshader" ? "SW" : "GPU";
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type =
+      tierProfile.tier === "balanced-swiftshader"
+        ? THREE.PCFShadowMap
+        : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = tierProfile.tier === "high-gpu";
+    renderer.shadowMap.needsUpdate = true;
+
+    const canvas = renderer.domElement;
+    canvas.style.display = "block";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
     container.replaceChildren();
-    container.appendChild(renderer.domElement);
+    container.appendChild(canvas);
+
+    const perfGuard = new ClientPerfTelemetryGuard({
+      skipFirstN: 5,
+      windowSize: 16,
+      domUpdateStride: 2,
+      tierLabel,
+    });
+    perfGuard.bindElement(fpsPillRef.current);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf5f2eb);
-    scene.fog = new THREE.Fog(0xf5f2eb, 18, 36);
+    scene.background = new THREE.Color("#06090f");
+    scene.fog = new THREE.Fog("#06090f", 19, 42);
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(9.8, 8.6, 10.6);
+    const camera = new THREE.PerspectiveCamera(41, 16 / 10, 0.1, 100);
+    camera.position.set(8.6, 7.4, 10.2);
 
-    // Architectural daylight illumination
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe7dfd1, 1.05);
+    // Zero PointLights (Rule 10): Directional Key + Directional Rim + Hemisphere IBL
+    const hemiLight = new THREE.HemisphereLight("#a7c5eb", "#09101c", 0.62);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffdf8, 1.15);
-    keyLight.position.set(10, 16, 10);
+    const keyLight = new THREE.DirectionalLight("#e2f1ff", 1.95);
+    keyLight.position.set(9.5, 16.5, 10.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(tierProfile.shadowMapSize, tierProfile.shadowMapSize);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 38;
+    keyLight.shadow.camera.left = -9.5;
+    keyLight.shadow.camera.right = 9.5;
+    keyLight.shadow.camera.top = 9.5;
+    keyLight.shadow.camera.bottom = -9.5;
+    keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xd9ece5, 0.55);
-    rimLight.position.set(-10, 9, -8);
+    const rimLight = new THREE.DirectionalLight("#34d399", 0.92);
+    rimLight.position.set(-11, 8.5, -9.5);
     scene.add(rimLight);
 
-    // Architectural floor drafting grid & brass plinth rings
-    const gridHelper = new THREE.GridHelper(18, 18, 0xcbc4b7, 0xe2ddd3);
-    gridHelper.position.y = 0.01;
-    scene.add(gridHelper);
+    // Pre-baked PMREM IBL + 19 DataTextures (20 unique PBR textures total)
+    const pmremRig = new ZkStagePmremController(renderer);
+    const pbrLib = createZkStagePbrLibrary();
 
-    const plinthGeo = new THREE.BoxGeometry(10.8, 0.16, 10.8);
+    const disposableGeos: THREE.BufferGeometry[] = [];
+    const disposableMats: THREE.Material[] = [];
+
+    // 1. Subterranean Vault Floor (Custom Shader #1: VaultObsidianFloorGLSL)
+    const floorGeo = new THREE.PlaneGeometry(34, 34, 32, 32);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = createVaultObsidianFloorMaterial();
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.y = -0.02;
+    scene.add(floorMesh);
+    disposableGeos.push(floorGeo);
+    disposableMats.push(floorMat);
+
+    // Central Grounded Vault Plinth (PBR Stack #1: ashlarStone, 3 textures)
+    const plinthGeo = normalizeGeometryBoxUvs(
+      new THREE.CylinderGeometry(6.55, 7.05, 0.22, 48, 1),
+      0.38
+    );
     const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0xebe6dc,
-      roughness: 0.85,
-      metalness: 0.05,
+      color: "#9aa5b4",
+      map: pbrLib.ashlarStone.map,
+      normalMap: pbrLib.ashlarStone.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: pbrLib.ashlarStone.roughnessMap,
+      roughness: 0.72,
+      metalness: 0.14,
     });
     const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
-    plinthMesh.position.y = -0.08;
+    plinthMesh.position.y = 0.09;
+    plinthMesh.receiveShadow = true;
+    plinthMesh.userData.isHeroSubject = true;
     scene.add(plinthMesh);
+    disposableGeos.push(plinthGeo);
+    disposableMats.push(plinthMat);
 
-    const plinthEdgeGeo = new THREE.EdgesGeometry(plinthGeo);
-    const plinthEdgeMat = new THREE.LineBasicMaterial({ color: 0xc2bab0 });
-    const plinthWire = new THREE.LineSegments(plinthEdgeGeo, plinthEdgeMat);
-    plinthWire.position.y = -0.08;
-    scene.add(plinthWire);
-
-    const positions = computePyramidPositions(tree);
-    const maxBalance = Math.max(
-      1,
-      ...tree.accounts.map((a) => Math.abs(a.balanceCents))
+    // 2. 16 Brushed-Platinum Institutional Vault Pedestals (1 InstancedMesh + PBR Stack #2: 4 textures)
+    const pedestalGeo = normalizeGeometryBoxUvs(
+      new THREE.CylinderGeometry(0.46, 0.56, 0.54, 24, 2),
+      0.75
     );
-
-    const clickableMeshes: THREE.Mesh[] = [];
-    const disposableGeometries: THREE.BufferGeometry[] = [plinthGeo, plinthEdgeGeo];
-    const disposableMaterials: THREE.Material[] = [plinthMat, plinthEdgeMat];
-    const pulsingMeshes: { mesh: THREE.Mesh; baseScale: number }[] = [];
-
-    const accountMap = new Map(tree.accounts.map((a) => [a.userId, a]));
-
-    // Build all tier nodes
-    const rootNodeId = `L${tree.depth}-0`;
-    let rootWorldPos = new THREE.Vector3(0, 6.4, 0);
-
-    positions.forEach(({ node, pos }) => {
-      const isRoot = node.id === rootNodeId;
-      const isOnPath = pathNodeSet.has(node.id);
-      const isSibling = siblingNodeSet.has(node.id);
-      const isCompromised = node.isTampered || compromisedSet.has(node.id);
-
-      let colorHex = 0xa9a399;
-      let emissiveHex = 0x000000;
-      let emissiveIntensity = 0;
-
-      if (isBreach && (isCompromised || isOnPath || isRoot)) {
-        colorHex = 0xbe123c;
-        emissiveHex = 0x9f1239;
-        emissiveIntensity = isRoot || node.level === 0 ? 0.45 : 0.32;
-      } else if (isOnPath) {
-        colorHex = isRoot ? 0x0f4c3a : 0x146c53;
-        emissiveHex = 0x0f4c3a;
-        emissiveIntensity = isRoot ? 0.35 : 0.25;
-      } else if (isSibling) {
-        colorHex = 0xb45309;
-        emissiveHex = 0x92400e;
-        emissiveIntensity = 0.22;
-      } else if (node.level === 0) {
-        colorHex = 0xdad5cb;
-      } else {
-        colorHex = 0xc5bfb3;
-      }
-
-      let geo: THREE.BufferGeometry;
-      if (isRoot) {
-        geo = new THREE.BoxGeometry(1.18, 1.18, 1.18);
-        rootWorldPos = pos.clone();
-      } else if (node.level === 0) {
-        const heightScale = 0.36 + 0.56 * (Math.abs(node.sumCents) / maxBalance);
-        geo = new THREE.BoxGeometry(0.95, heightScale, 0.95);
-      } else {
-        const size = 0.44 + node.level * 0.1;
-        geo = new THREE.OctahedronGeometry(size, 0);
-      }
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: emissiveHex,
-        emissiveIntensity,
-        roughness: isRoot ? 0.24 : 0.38,
-        metalness: isRoot ? 0.32 : 0.14,
-      });
-
-      const mesh = new THREE.Mesh(geo, mat);
-      if (node.level === 0) {
-        const h = (geo as THREE.BoxGeometry).parameters.height;
-        mesh.position.set(pos.x, h / 2 + 0.02, pos.z);
-      } else {
-        mesh.position.copy(pos);
-      }
-
-      // Crisp architectural outline edges
-      const edgeGeo = new THREE.EdgesGeometry(geo);
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: isBreach && (isCompromised || isOnPath)
-          ? 0x7f1d1d
-          : isOnPath
-          ? 0x063628
-          : isSibling
-          ? 0x78350f
-          : 0x878177,
-        transparent: true,
-        opacity: isOnPath || isSibling || isRoot ? 0.9 : 0.42,
-      });
-      const edges = new THREE.LineSegments(edgeGeo, edgeMat);
-      mesh.add(edges);
-
-      if (node.level === 0 && node.userId) {
-        mesh.userData = {
-          userId: node.userId,
-          nodeId: node.id,
-          sumCents: node.sumCents,
-          hash: node.hash,
-          institutionName: accountMap.get(node.userId)?.institutionName ?? node.userId,
-        };
-        clickableMeshes.push(mesh);
-      }
-
-      if (isBreach && (isCompromised || isOnPath)) {
-        pulsingMeshes.push({ mesh, baseScale: 1 });
-      } else if (isOnPath && node.level === 0) {
-        pulsingMeshes.push({ mesh, baseScale: 1 });
-      }
-
-      scene.add(mesh);
-      disposableGeometries.push(geo, edgeGeo);
-      disposableMaterials.push(mat, edgeMat);
-    });
-
-    // Sovereign Root Cube Gyroscopic Brass Rings
-    const ringGeo1 = new THREE.TorusGeometry(1.18, 0.028, 12, 64);
-    const ringGeo2 = new THREE.TorusGeometry(1.42, 0.02, 12, 64);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: isBreach ? 0xbe123c : 0xb45309,
-      emissive: isBreach ? 0x9f1239 : 0x78350f,
-      emissiveIntensity: isBreach ? 0.45 : 0.18,
-      metalness: 0.65,
+    const pedestalMat = new THREE.MeshStandardMaterial({
+      color: "#dce3ec",
+      map: pbrLib.brushedPlatinum.map,
+      normalMap: pbrLib.brushedPlatinum.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: pbrLib.brushedPlatinum.roughnessMap,
+      metalnessMap: pbrLib.brushedPlatinum.metalnessMap,
       roughness: 0.28,
+      metalness: 0.88,
     });
-    const ring1 = new THREE.Mesh(ringGeo1, ringMat);
-    ring1.position.copy(rootWorldPos);
-    const ring2 = new THREE.Mesh(ringGeo2, ringMat);
-    ring2.position.copy(rootWorldPos);
-    ring2.rotation.x = Math.PI / 2;
-    scene.add(ring1, ring2);
-    disposableGeometries.push(ringGeo1, ringGeo2);
-    disposableMaterials.push(ringMat);
+    const pedestalInstanced = new THREE.InstancedMesh(pedestalGeo, pedestalMat, 16);
+    pedestalInstanced.castShadow = true;
+    pedestalInstanced.receiveShadow = true;
+    pedestalInstanced.userData.isHeroSubject = true;
+    scene.add(pedestalInstanced);
+    disposableGeos.push(pedestalGeo);
+    disposableMats.push(pedestalMat);
 
-    // Tree edges & glowing verification path tubes
-    const beamSegments: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
-    for (let lvl = 1; lvl < tree.levels.length; lvl++) {
-      const levelNodes = tree.levels[lvl];
-      levelNodes.forEach((parent, idx) => {
-        const pPos = positions.get(parent.id)!.pos;
-        const leftId = `L${lvl - 1}-${idx * 2}`;
-        const rightId = `L${lvl - 1}-${idx * 2 + 1}`;
-        [leftId, rightId].forEach((childId) => {
-          const cPos = positions.get(childId)!.pos;
-          const bothOnPath = pathNodeSet.has(parent.id) && pathNodeSet.has(childId);
-          const isSiblingEdge = pathNodeSet.has(parent.id) && siblingNodeSet.has(childId);
+    // Grounded Contact Collar Rings under all 16 pedestals (Rule 4 grounding)
+    const collarGeo = new THREE.RingGeometry(0.55, 0.72, 24);
+    collarGeo.rotateX(-Math.PI / 2);
+    const collarMat = new THREE.MeshBasicMaterial({
+      color: "#34d399",
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const collarInstanced = new THREE.InstancedMesh(collarGeo, collarMat, 16);
+    collarInstanced.userData.isHeroSubject = true;
+    scene.add(collarInstanced);
+    disposableGeos.push(collarGeo);
+    disposableMats.push(collarMat);
 
-          if (bothOnPath) {
-            const curve = new THREE.LineCurve3(cPos, pPos);
-            const tubeGeo = new THREE.TubeGeometry(curve, 1, 0.068, 8, false);
-            const tubeMat = new THREE.MeshStandardMaterial({
-              color: isBreach ? 0xbe123c : 0x0f765a,
-              emissive: isBreach ? 0xbe123c : 0x0f4c3a,
-              emissiveIntensity: 0.65,
-              roughness: 0.25,
-            });
-            scene.add(new THREE.Mesh(tubeGeo, tubeMat));
-            disposableGeometries.push(tubeGeo);
-            disposableMaterials.push(tubeMat);
-            beamSegments.push({ start: cPos.clone(), end: pPos.clone() });
-          } else if (isSiblingEdge) {
-            const curve = new THREE.LineCurve3(cPos, pPos);
-            const tubeGeo = new THREE.TubeGeometry(curve, 1, 0.032, 6, false);
-            const tubeMat = new THREE.MeshStandardMaterial({
-              color: 0xb45309,
-              emissive: 0x92400e,
-              emissiveIntensity: 0.25,
-              transparent: true,
-              opacity: 0.85,
-            });
-            scene.add(new THREE.Mesh(tubeGeo, tubeMat));
-            disposableGeometries.push(tubeGeo);
-            disposableMaterials.push(tubeMat);
-          } else {
-            const lineGeo = new THREE.BufferGeometry().setFromPoints([cPos, pPos]);
-            const lineMat = new THREE.LineBasicMaterial({
-              color: 0xc2bbb0,
-              transparent: true,
-              opacity: 0.45,
-            });
-            scene.add(new THREE.Line(lineGeo, lineMat));
-            disposableGeometries.push(lineGeo);
-            disposableMaterials.push(lineMat);
-          }
-        });
-      });
+    // 3. Stepped Gunmetal-Obsidian Ziggurat Terrace Frames (PBR Stack #3: 4 textures)
+    const terraceMat = new THREE.MeshStandardMaterial({
+      color: "#8b98a9",
+      map: pbrLib.gunmetalObsidian.map,
+      normalMap: pbrLib.gunmetalObsidian.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: pbrLib.gunmetalObsidian.roughnessMap,
+      metalnessMap: pbrLib.gunmetalObsidian.metalnessMap,
+      roughness: 0.34,
+      metalness: 0.84,
+    });
+    disposableMats.push(terraceMat);
+
+    const terraceSpecs = [
+      { halfSpan: 3.55, chamfer: 0.72, y: 1.62 },
+      { halfSpan: 2.48, chamfer: 0.52, y: 2.58 },
+      { halfSpan: 1.48, chamfer: 0.34, y: 3.54 },
+    ];
+    for (const spec of terraceSpecs) {
+      const tGeo = createChamferedSquareTerraceGeometry(
+        spec.halfSpan,
+        spec.chamfer,
+        0.068,
+        64,
+        16
+      );
+      const tMesh = new THREE.Mesh(tGeo, terraceMat);
+      tMesh.position.y = spec.y;
+      tMesh.castShadow = true;
+      tMesh.userData.isHeroSubject = true;
+      scene.add(tMesh);
+      disposableGeos.push(tGeo);
     }
 
-    // Animated verification pulse spheres climbing Leaf -> Root along beamSegments
-    const pulseGeo = new THREE.SphereGeometry(0.14, 16, 16);
+    // Sovereign Root Champagne-Gold Crown Bezel (PBR Stack #4: 4 textures)
+    const goldPbrMat = new THREE.MeshStandardMaterial({
+      color: "#f4d284",
+      map: pbrLib.sovereignGold.map,
+      normalMap: pbrLib.sovereignGold.normalMap,
+      normalScale: new THREE.Vector2(0.20, 0.20),
+      roughnessMap: pbrLib.sovereignGold.roughnessMap,
+      metalnessMap: pbrLib.sovereignGold.metalnessMap,
+      roughness: 0.24,
+      metalness: 0.92,
+    });
+    disposableMats.push(goldPbrMat);
+
+    const rootBezelGeo = createChamferedSquareTerraceGeometry(0.88, 0.28, 0.052, 64, 16);
+    const rootBezelMesh = new THREE.Mesh(rootBezelGeo, goldPbrMat);
+    rootBezelMesh.position.set(0, 4.62, 0);
+    rootBezelMesh.userData.isHeroSubject = true;
+    scene.add(rootBezelMesh);
+    disposableGeos.push(rootBezelGeo);
+
+    // 4. 5-Level Emerald-Jade Merkle-Sum Crystal Ziggurat (Custom Shader #2: MerkleCrystalZigguratGLSL)
+    // 31 faceted emerald-cut crystals merged into 1 single draw call with dynamic role + scale updates!
+    const unitCrystalGeo = createFacetedEmeraldCrystalGeometry();
+    const unitPosAttr = unitCrystalGeo.attributes.position;
+    const unitNormAttr = unitCrystalGeo.attributes.normal;
+    const unitUvAttr = unitCrystalGeo.attributes.uv;
+    const vertsPerCrystal = unitPosAttr.count; // 1,176 vertices = 392 tris per crystal
+    const crystalCount = 31; // 16 + 8 + 4 + 2 + 1
+    const baseUnitPositions = new Float32Array(unitPosAttr.array);
+
+    const mergedPositions = new Float32Array(crystalCount * vertsPerCrystal * 3);
+    const mergedNormals = new Float32Array(crystalCount * vertsPerCrystal * 3);
+    const mergedUvs = new Float32Array(crystalCount * vertsPerCrystal * 2);
+    const mergedRoles = new Float32Array(crystalCount * vertsPerCrystal * 3);
+
+    for (let c = 0; c < crystalCount; c++) {
+      mergedNormals.set(unitNormAttr.array, c * vertsPerCrystal * 3);
+      mergedUvs.set(unitUvAttr.array, c * vertsPerCrystal * 2);
+    }
+    unitCrystalGeo.dispose();
+
+    const zigguratGeo = new THREE.BufferGeometry();
+    const zigguratPosAttr = new THREE.BufferAttribute(mergedPositions, 3);
+    const zigguratRoleAttr = new THREE.BufferAttribute(mergedRoles, 3);
+    zigguratGeo.setAttribute("position", zigguratPosAttr);
+    zigguratGeo.setAttribute("normal", new THREE.BufferAttribute(mergedNormals, 3));
+    zigguratGeo.setAttribute("uv", new THREE.BufferAttribute(mergedUvs, 2));
+    zigguratGeo.setAttribute("aCrystalRole", zigguratRoleAttr);
+
+    const zigguratMat = createMerkleCrystalZigguratMaterial();
+    const zigguratMesh = new THREE.Mesh(zigguratGeo, zigguratMat);
+    zigguratMesh.castShadow = true;
+    zigguratMesh.userData.isHeroSubject = true;
+    scene.add(zigguratMesh);
+    disposableGeos.push(zigguratGeo);
+    disposableMats.push(zigguratMat);
+
+    // Invisible lightweight sphere pickers at the 16 leaf crystals so clicking either pedestal OR leaf crystal picks cleanly
+    const leafPickGeo = new THREE.SphereGeometry(0.58, 8, 6);
+    const leafPickMat = new THREE.MeshBasicMaterial({ visible: false });
+    const leafPickers: THREE.Mesh[] = [];
+    for (let i = 0; i < 16; i++) {
+      const pm = new THREE.Mesh(leafPickGeo, leafPickMat);
+      pm.userData.leafIdx = i;
+      scene.add(pm);
+      leafPickers.push(pm);
+    }
+    disposableGeos.push(leafPickGeo);
+    disposableMats.push(leafPickMat);
+
+    // 5. Batched LineSegments Hash Conduits (all 30 binary tree links in 1 draw call)
+    const conduitPositions = new Float32Array(30 * 2 * 3);
+    const conduitGeo = new THREE.BufferGeometry();
+    const conduitPosAttr = new THREE.BufferAttribute(conduitPositions, 3);
+    conduitGeo.setAttribute("position", conduitPosAttr);
+    const conduitMat = new THREE.LineBasicMaterial({
+      color: "#475569",
+      transparent: true,
+      opacity: 0.52,
+    });
+    const conduitLines = new THREE.LineSegments(conduitGeo, conduitMat);
+    scene.add(conduitLines);
+    disposableGeos.push(conduitGeo);
+    disposableMats.push(conduitMat);
+
+    // Active 4-Hop O(log N) Inclusion Proof Tubes + Climbing Hash Orbs
+    const unitHopCylinderGeo = new THREE.CylinderGeometry(0.052, 0.052, 1, 12, 4);
+    const activeHopMat = new THREE.MeshStandardMaterial({
+      color: "#10b981",
+      emissive: "#059669",
+      emissiveIntensity: 0.75,
+      roughness: 0.22,
+      metalness: 0.35,
+    });
+    const hopMeshes: THREE.Mesh[] = [];
+    for (let h = 0; h < 4; h++) {
+      const hm = new THREE.Mesh(unitHopCylinderGeo, activeHopMat);
+      hm.userData.isHeroSubject = true;
+      scene.add(hm);
+      hopMeshes.push(hm);
+    }
+    disposableGeos.push(unitHopCylinderGeo);
+    disposableMats.push(activeHopMat);
+
+    const pulseGeo = new THREE.SphereGeometry(0.13, 16, 12);
     const pulseMat = new THREE.MeshStandardMaterial({
-      color: isBreach ? 0xff2e63 : 0x10b981,
-      emissive: isBreach ? 0xbe123c : 0x059669,
-      emissiveIntensity: 0.9,
+      color: "#34d399",
+      emissive: "#10b981",
+      emissiveIntensity: 1.1,
       roughness: 0.15,
     });
     const pulseOrbs = [0, 0.33, 0.66].map((phase) => {
       const orb = new THREE.Mesh(pulseGeo, pulseMat);
+      orb.userData.isHeroSubject = true;
       scene.add(orb);
       return { orb, phase };
     });
-    disposableGeometries.push(pulseGeo);
-    disposableMaterials.push(pulseMat);
+    disposableGeos.push(pulseGeo);
+    disposableMats.push(pulseMat);
 
-    // Interactive orbit drag + raycast picking
-    let isDragging = false;
-    let pointerDownX = 0;
-    let pointerDownY = 0;
-    let userYawOffset = 0;
-    let userPitchOffset = 0;
+    // 6. Orbiting Groth16 192 B Toroidal Proof Rings (Custom Shader #3: Groth16ProofRingGLSL)
+    const grothRingMat = createGroth16ProofRingMaterial();
+    const grothRingGeo1 = new THREE.TorusGeometry(1.38, 0.082, 24, 96);
+    const grothRingGeo2 = new THREE.TorusGeometry(1.70, 0.044, 16, 80);
+    const grothRing1 = new THREE.Mesh(grothRingGeo1, grothRingMat);
+    const grothRing2 = new THREE.Mesh(grothRingGeo2, grothRingMat);
+    grothRing1.position.set(0, 4.62, 0);
+    grothRing2.position.set(0, 4.62, 0);
+    grothRing2.rotation.x = Math.PI / 2.2;
+    grothRing1.userData.isHeroSubject = true;
+    grothRing2.userData.isHeroSubject = true;
+    scene.add(grothRing1, grothRing2);
+    disposableGeos.push(grothRingGeo1, grothRingGeo2);
+    disposableMats.push(grothRingMat);
+
+    // 7. ISO 20022 pacs.008 Golden DvP Escrow Twin Beams (Custom Shader #4: DvpEscrowBeamGLSL)
+    const dvpBeamMatA = createDvpEscrowBeamMaterial(1.0);
+    const dvpBeamMatB = createDvpEscrowBeamMaterial(-1.0);
+    disposableMats.push(dvpBeamMatA, dvpBeamMatB);
+
+    const buildDvpCurve = (start: THREE.Vector3, end: THREE.Vector3, apexLift: number) => {
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += apexLift;
+      return new THREE.QuadraticBezierCurve3(start, mid, end);
+    };
+
+    let dvpGeoA: THREE.BufferGeometry = new THREE.TubeGeometry(
+      buildDvpCurve(new THREE.Vector3(-3.9, 0.6, -3.9), new THREE.Vector3(3.9, 0.6, -1.3), 2.3),
+      48,
+      0.06,
+      12,
+      false
+    );
+    let dvpGeoB: THREE.BufferGeometry = new THREE.TubeGeometry(
+      buildDvpCurve(new THREE.Vector3(-3.9, 0.6, -3.9), new THREE.Vector3(3.9, 0.6, -1.3), 2.75),
+      48,
+      0.046,
+      12,
+      false
+    );
+    const dvpMeshA = new THREE.Mesh(dvpGeoA, dvpBeamMatA);
+    const dvpMeshB = new THREE.Mesh(dvpGeoB, dvpBeamMatB);
+    scene.add(dvpMeshA, dvpMeshB);
+
+    const dvpCollarGeo = normalizeGeometryBoxUvs(
+      new THREE.CylinderGeometry(0.60, 0.65, 0.14, 24),
+      0.8
+    );
+    const dvpBuyerCollar = new THREE.Mesh(dvpCollarGeo, goldPbrMat);
+    const dvpSellerCollar = new THREE.Mesh(dvpCollarGeo, goldPbrMat);
+    dvpBuyerCollar.userData.isHeroSubject = true;
+    dvpSellerCollar.userData.isHeroSubject = true;
+    scene.add(dvpBuyerCollar, dvpSellerCollar);
+    disposableGeos.push(dvpCollarGeo);
+
+    // 8. Rear Subterranean Zurich Vault Compression Ribs & HSM Cabinets
+    // Strictly behind Ziggurat (z <= -6.2) so 5-ray frustum Line-of-Sight is 100% clear (Rule 13)!
+    const cutawayRibMat = createVaultSectionCutawayMaterial();
+    disposableMats.push(cutawayRibMat);
+
+    for (const zOff of [-6.8, -9.2]) {
+      const archGeo = normalizeGeometryBoxUvs(
+        new THREE.TorusGeometry(8.8, 0.22, 12, 36, Math.PI),
+        0.38
+      );
+      const archMesh = new THREE.Mesh(archGeo, cutawayRibMat);
+      archMesh.position.set(0, 0.0, zOff);
+      archMesh.userData.isVaultEnclosure = true;
+      scene.add(archMesh);
+      disposableGeos.push(archGeo);
+    }
+
+    // Rear HSM Monolith Bays (PBR Stack #5: forgedCarbonHsm, 4 textures)
+    const hsmGeo = normalizeGeometryBoxUvs(
+      new THREE.BoxGeometry(1.25, 3.1, 0.68, 2, 4, 2),
+      0.6
+    );
+    const hsmMat = new THREE.MeshStandardMaterial({
+      color: "#6c7a8e",
+      map: pbrLib.forgedCarbonHsm.map,
+      normalMap: pbrLib.forgedCarbonHsm.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: pbrLib.forgedCarbonHsm.roughnessMap,
+      metalnessMap: pbrLib.forgedCarbonHsm.metalnessMap,
+      roughness: 0.38,
+      metalness: 0.68,
+    });
+    const hsmInstanced = new THREE.InstancedMesh(hsmGeo, hsmMat, 6);
+    hsmInstanced.userData.isVaultEnclosure = true;
+    const hsmDummy = new THREE.Object3D();
+    for (let i = 0; i < 6; i++) {
+      const angle = Math.PI + (i - 2.5) * 0.24;
+      hsmDummy.position.set(Math.sin(angle) * 9.6, 1.55, Math.cos(angle) * 8.6);
+      hsmDummy.lookAt(0, 1.55, 0);
+      hsmDummy.updateMatrix();
+      hsmInstanced.setMatrixAt(i, hsmDummy.matrix);
+    }
+    hsmInstanced.instanceMatrix.needsUpdate = true;
+    scene.add(hsmInstanced);
+    disposableGeos.push(hsmGeo);
+    disposableMats.push(hsmMat);
+
+    // Scratch objects allocated ONCE outside rAF
+    const dummy = new THREE.Object3D();
+    const colorScratch = new THREE.Color();
+    const hopSegments: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const hopDir = new THREE.Vector3();
+    const hopMid = new THREE.Vector3();
+    const heroAnchor = new THREE.Vector3(0, 2.35, 0);
+    const losRight = new THREE.Vector3();
+    const losUp = new THREE.Vector3();
+    const losTarget = new THREE.Vector3();
+    const losDir = new THREE.Vector3();
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
 
-    const updateNdc = (ev: PointerEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    let activeLeafAzimuth = 0.68;
+    let lastDvpKey = "";
+    let lastShadowKey = "";
+
+    const invalidateShadowsDirty = (nextKey: string) => {
+      if (nextKey !== lastShadowKey) {
+        lastShadowKey = nextKey;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    };
+
+    const syncScene = () => {
+      const st = latestPropsRef.current;
+      const positions = computeZigguratPositions(st.tree);
+      const maxBal = Math.max(
+        1,
+        ...st.tree.accounts.map((a) => Math.abs(a.balanceCents))
+      );
+
+      // Lighting & PMREM dirty-checked transition
+      pmremRig.applyMode(
+        st.lightingMode,
+        scene,
+        renderer,
+        keyLight,
+        rimLight,
+        hemiLight
+      );
+      const daylightVal = st.lightingMode === "daylight" ? 1.0 : 0.0;
+      const cutawayVal = st.cameraMode === "CUTAWAY" ? 1.0 : 0.0;
+      const breachVal = st.isBreach ? 1.0 : 0.0;
+      const sha256Val = st.r1csHashFamily === "Sha256" ? 1.0 : 0.0;
+      const dvpRollbackVal = st.dvpResult.isAtomicSuccess ? 0.0 : 1.0;
+
+      zigguratMat.uniforms.uDaylightFactor.value = daylightVal;
+      zigguratMat.uniforms.uCutawayEnabled.value = cutawayVal;
+      zigguratMat.uniforms.uPulseSpeed.value = st.isBreach ? 5.2 : 2.3;
+
+      grothRingMat.uniforms.uDaylightFactor.value = daylightVal;
+      grothRingMat.uniforms.uBreachState.value = breachVal;
+      grothRingMat.uniforms.uCircuitSha256.value = sha256Val;
+
+      floorMat.uniforms.uDaylightFactor.value = daylightVal;
+      floorMat.uniforms.uBreachState.value = breachVal;
+
+      cutawayRibMat.uniforms.uCutEnabled.value = cutawayVal;
+      cutawayRibMat.uniforms.uDaylightFactor.value = daylightVal;
+      cutawayRibMat.uniforms.uBreachState.value = breachVal;
+
+      dvpBeamMatA.uniforms.uRollbackState.value = dvpRollbackVal;
+      dvpBeamMatB.uniforms.uRollbackState.value = dvpRollbackVal;
+
+      conduitMat.color.set(st.lightingMode === "daylight" ? "#64748b" : "#475569");
+      collarMat.color.set(st.isBreach ? "#ef4444" : "#34d399");
+
+      // Update 16 Institutional Pedestals + Contact Collars
+      const leaves = st.tree.levels[0];
+      for (let i = 0; i < 16; i++) {
+        const leaf = leaves[i];
+        const entry = leaf ? positions.get(leaf.id) : undefined;
+        const px = entry ? entry.pos.x : 0;
+        const pz = entry ? entry.pos.z : 0;
+
+        dummy.position.set(px, 0.27, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        pedestalInstanced.setMatrixAt(i, dummy.matrix);
+
+        const onPath = leaf ? st.pathNodeSet.has(leaf.id) : false;
+        const isComp =
+          leaf ? leaf.isTampered || st.compromisedSet.has(leaf.id) : false;
+        if (st.isBreach && (isComp || onPath)) {
+          colorScratch.set("#fca5a5");
+        } else if (onPath) {
+          colorScratch.set("#6ee7b7");
+        } else if (leaf && st.siblingNodeSet.has(leaf.id)) {
+          colorScratch.set("#fcd34d");
+        } else {
+          colorScratch.set(st.lightingMode === "daylight" ? "#cbd5e1" : "#dce3ec");
+        }
+        pedestalInstanced.setColorAt(i, colorScratch);
+
+        dummy.position.set(px, 0.015, pz);
+        dummy.scale.setScalar(onPath ? 1.18 : 1.0);
+        dummy.updateMatrix();
+        collarInstanced.setMatrixAt(i, dummy.matrix);
+
+        leafPickers[i].position.set(px, 0.72, pz);
+      }
+      pedestalInstanced.instanceMatrix.needsUpdate = true;
+      if (pedestalInstanced.instanceColor) {
+        pedestalInstanced.instanceColor.needsUpdate = true;
+      }
+      collarInstanced.instanceMatrix.needsUpdate = true;
+
+      const selectedLeafPos = positions.get(`L0-${st.proof.leafIndex}`)?.pos;
+      if (selectedLeafPos) {
+        activeLeafAzimuth = Math.atan2(selectedLeafPos.x, selectedLeafPos.z);
+      }
+
+      // Update all 31 Ziggurat crystals in the merged BufferGeometry
+      const flatNodes: MerkleSumNode[] = [];
+      for (const lvlNodes of st.tree.levels) {
+        for (const n of lvlNodes) {
+          flatNodes.push(n);
+        }
+      }
+      const rootNodeId = `L${st.tree.depth}-0`;
+      const rootEntry = positions.get(rootNodeId);
+      const rootPos = rootEntry ? rootEntry.pos : new THREE.Vector3(0, 4.62, 0);
+
+      grothRing1.position.copy(rootPos);
+      grothRing2.position.copy(rootPos);
+      rootBezelMesh.position.copy(rootPos);
+
+      for (let c = 0; c < crystalCount; c++) {
+        const node = flatNodes[c];
+        const vOffset = c * vertsPerCrystal;
+        if (!node) continue;
+        const p = positions.get(node.id)?.pos ?? rootPos;
+        const isRoot = node.id === rootNodeId;
+        const isOnPath = st.pathNodeSet.has(node.id);
+        const isSibling = st.siblingNodeSet.has(node.id);
+        const isComp = node.isTampered || st.compromisedSet.has(node.id);
+
+        let roleCode = 0.0;
+        if (st.isBreach && (isComp || isOnPath || isRoot)) {
+          roleCode = 3.0;
+        } else if (isOnPath || isRoot) {
+          roleCode = 1.0;
+        } else if (isSibling) {
+          roleCode = 2.0;
+        }
+
+        const lvlNorm = node.level / Math.max(1, st.tree.depth);
+        const sx = isRoot ? 0.68 : node.level === 0 ? 0.36 : 0.34 + node.level * 0.06;
+        const sy = isRoot
+          ? 0.92
+          : node.level === 0
+          ? 0.32 + 0.34 * (Math.abs(node.sumCents) / maxBal)
+          : 0.42 + node.level * 0.08;
+        const cy = node.level === 0 ? 0.56 + sy * 0.72 : p.y;
+
+        for (let v = 0; v < vertsPerCrystal; v++) {
+          const bi = v * 3;
+          const mi = (vOffset + v) * 3;
+          mergedPositions[mi] = p.x + baseUnitPositions[bi] * sx;
+          mergedPositions[mi + 1] = cy + baseUnitPositions[bi + 1] * sy;
+          mergedPositions[mi + 2] = p.z + baseUnitPositions[bi + 2] * sx;
+
+          mergedRoles[mi] = roleCode;
+          mergedRoles[mi + 1] = lvlNorm;
+          mergedRoles[mi + 2] = isRoot ? 1.0 : 0.0;
+        }
+      }
+      zigguratPosAttr.needsUpdate = true;
+      zigguratRoleAttr.needsUpdate = true;
+      zigguratGeo.computeBoundingSphere();
+
+      // Update 30 LineSegments Hash Conduits + 4 Active Hop Tubes
+      let lineIdx = 0;
+      hopSegments.length = 0;
+      for (let lvl = 1; lvl < st.tree.levels.length; lvl++) {
+        const lvlNodes = st.tree.levels[lvl];
+        lvlNodes.forEach((parent, idx) => {
+          const pPos = positions.get(parent.id)?.pos ?? rootPos;
+          const leftId = `L${lvl - 1}-${idx * 2}`;
+          const rightId = `L${lvl - 1}-${idx * 2 + 1}`;
+          for (const childId of [leftId, rightId]) {
+            const cPos = positions.get(childId)?.pos ?? rootPos;
+            if (lineIdx < 30) {
+              const base = lineIdx * 6;
+              conduitPositions[base] = cPos.x;
+              conduitPositions[base + 1] = cPos.y;
+              conduitPositions[base + 2] = cPos.z;
+              conduitPositions[base + 3] = pPos.x;
+              conduitPositions[base + 4] = pPos.y;
+              conduitPositions[base + 5] = pPos.z;
+              lineIdx += 1;
+            }
+            if (st.pathNodeSet.has(parent.id) && st.pathNodeSet.has(childId)) {
+              hopSegments.push({ start: cPos.clone(), end: pPos.clone() });
+            }
+          }
+        });
+      }
+      conduitPosAttr.needsUpdate = true;
+
+      activeHopMat.color.set(st.isBreach ? "#ef4444" : "#10b981");
+      activeHopMat.emissive.set(st.isBreach ? "#dc2626" : "#059669");
+      pulseMat.color.set(st.isBreach ? "#fb7185" : "#34d399");
+      pulseMat.emissive.set(st.isBreach ? "#e11d48" : "#10b981");
+
+      for (let h = 0; h < hopMeshes.length; h++) {
+        const mesh = hopMeshes[h];
+        const seg = hopSegments[h];
+        if (!seg) {
+          mesh.visible = false;
+          continue;
+        }
+        mesh.visible = true;
+        hopDir.subVectors(seg.end, seg.start);
+        const len = hopDir.length();
+        hopMid.addVectors(seg.start, seg.end).multiplyScalar(0.5);
+        mesh.position.copy(hopMid);
+        mesh.scale.set(1, Math.max(0.05, len), 1);
+        mesh.quaternion.setFromUnitVectors(upAxis, hopDir.normalize());
+      }
+
+      // Update ISO 20022 pacs.008 DvP Escrow Beam endpoints (selected pedestal <-> counterparty)
+      const buyerLeafIdx = Math.max(
+        0,
+        st.tree.accounts.findIndex((a) => a.userId === st.selectedUserId)
+      );
+      const sellerLeafIdx = buyerLeafIdx === 7 ? 0 : 7; // ZUR-SNB-008 SIX Digital Exchange
+      const bPos = positions.get(`L0-${buyerLeafIdx}`)?.pos ?? new THREE.Vector3(-3.9, 0.86, -3.9);
+      const sPos = positions.get(`L0-${sellerLeafIdx}`)?.pos ?? new THREE.Vector3(3.9, 0.86, -1.3);
+
+      dvpBuyerCollar.position.set(bPos.x, 0.56, bPos.z);
+      dvpSellerCollar.position.set(sPos.x, 0.56, sPos.z);
+
+      const dvpKey = `${buyerLeafIdx}-${sellerLeafIdx}`;
+      if (dvpKey !== lastDvpKey) {
+        lastDvpKey = dvpKey;
+        const startAnchor = new THREE.Vector3(bPos.x, 0.62, bPos.z);
+        const endAnchor = new THREE.Vector3(sPos.x, 0.62, sPos.z);
+        const nextGeoA = new THREE.TubeGeometry(
+          buildDvpCurve(startAnchor, endAnchor, 2.15),
+          48,
+          0.06,
+          12,
+          false
+        );
+        const nextGeoB = new THREE.TubeGeometry(
+          buildDvpCurve(startAnchor, endAnchor, 2.62),
+          48,
+          0.046,
+          12,
+          false
+        );
+        dvpMeshA.geometry = nextGeoA;
+        dvpMeshB.geometry = nextGeoB;
+        dvpGeoA.dispose();
+        dvpGeoB.dispose();
+        dvpGeoA = nextGeoA;
+        dvpGeoB = nextGeoB;
+      }
+
+      invalidateShadowsDirty(
+        `${st.lightingMode}|${st.cameraMode}|${st.isBreach ? 1 : 0}|${st.proof.leafIndex}`
+      );
+    };
+
+    // Dirty-guarded resize (Rule 10 / #549)
+    let lastW = 0;
+    let lastH = 0;
+    let lastDpr = 0;
+
+    const resizeStage = () => {
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(240, Math.floor(rect.width || container.clientWidth || 960));
+      const h = Math.max(240, Math.floor(rect.height || container.clientHeight || 600));
+      const dpr = Math.min(window.devicePixelRatio || 1, tierProfile.maxDpr);
+      if (w === lastW && h === lastH && Math.abs(dpr - lastDpr) < 1e-4) {
+        return;
+      }
+      lastW = w;
+      lastH = h;
+      lastDpr = dpr;
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+    };
+
+    resizeStage();
+    syncScene();
+
+    // Pointer Orbit + Raycast Picking + Modifier-Only Wheel Zoom (Rule 12: bareWheelPrevented = 0!)
+    let isDragging = false;
+    let downX = 0;
+    let downY = 0;
+    let userYaw = 0;
+    let userPitch = 0;
+    let zoomFactor = 1.0;
+    let lastHoveredIdx: number | null = null;
+
+    const updatePointerNdc = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    };
+
+    const pickLeafIndex = (clientX: number, clientY: number): number | null => {
+      updatePointerNdc(clientX, clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const instHits = raycaster.intersectObject(pedestalInstanced, false);
+      if (instHits.length > 0 && typeof instHits[0].instanceId === "number") {
+        return instHits[0].instanceId;
+      }
+      const proxyHits = raycaster.intersectObjects(leafPickers, false);
+      if (proxyHits.length > 0 && typeof proxyHits[0].object.userData.leafIdx === "number") {
+        return proxyHits[0].object.userData.leafIdx as number;
+      }
+      return null;
     };
 
     const onPointerDown = (ev: PointerEvent) => {
       isDragging = true;
-      pointerDownX = ev.clientX;
-      pointerDownY = ev.clientY;
+      downX = ev.clientX;
+      downY = ev.clientY;
     };
 
     const onPointerMove = (ev: PointerEvent) => {
       if (isDragging) {
-        const dx = ev.clientX - pointerDownX;
-        const dy = ev.clientY - pointerDownY;
-        userYawOffset -= dx * 0.007;
-        userPitchOffset = Math.max(-0.42, Math.min(0.42, userPitchOffset + dy * 0.005));
-        pointerDownX = ev.clientX;
-        pointerDownY = ev.clientY;
+        const dx = ev.clientX - downX;
+        const dy = ev.clientY - downY;
+        userYaw -= dx * 0.0068;
+        userPitch = Math.max(-0.42, Math.min(0.42, userPitch + dy * 0.005));
+        downX = ev.clientX;
+        downY = ev.clientY;
         return;
       }
-
-      updateNdc(ev);
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(clickableMeshes, false);
-      if (hits.length > 0) {
-        const data = hits[0].object.userData;
-        renderer.domElement.style.cursor = "pointer";
-        setHoveredInfo({
-          userId: data.userId,
-          label: data.institutionName,
-          balance: formatCompactUsd(data.sumCents),
-          hash: shortHash(data.hash, 8, 6),
-        });
-      } else {
-        renderer.domElement.style.cursor = "grab";
-        setHoveredInfo(null);
+      const rect = canvas.getBoundingClientRect();
+      if (
+        ev.clientX < rect.left ||
+        ev.clientX > rect.right ||
+        ev.clientY < rect.top ||
+        ev.clientY > rect.bottom
+      ) {
+        if (lastHoveredIdx !== null) {
+          lastHoveredIdx = null;
+          setHoveredLeafIdx(null);
+        }
+        return;
+      }
+      const hitIdx = pickLeafIndex(ev.clientX, ev.clientY);
+      canvas.style.cursor = hitIdx !== null ? "pointer" : "grab";
+      if (hitIdx !== lastHoveredIdx) {
+        lastHoveredIdx = hitIdx;
+        setHoveredLeafIdx(hitIdx);
       }
     };
 
     const onPointerUp = (ev: PointerEvent) => {
-      const moved = Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY);
+      if (!isDragging) return;
+      const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
       isDragging = false;
-      if (moved < 5) {
-        updateNdc(ev);
-        raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObjects(clickableMeshes, false);
-        if (hits.length > 0) {
-          const pickedUserId = hits[0].object.userData.userId as string | undefined;
-          if (pickedUserId) {
-            onSelectRef.current(pickedUserId);
+      if (dist < 6) {
+        const hitIdx = pickLeafIndex(ev.clientX, ev.clientY);
+        if (hitIdx !== null) {
+          const acct = latestPropsRef.current.tree.accounts[hitIdx];
+          if (acct) {
+            latestPropsRef.current.onSelectUser(acct.userId);
           }
         }
       }
     };
 
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    const onWheel = (ev: WheelEvent) => {
+      // Rule 12 CRITICAL: NEVER call preventDefault on bare wheel events!
+      if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) {
+        return;
+      }
+      ev.preventDefault();
+      const step = ev.deltaY > 0 ? 0.08 : -0.08;
+      zoomFactor = Math.max(0.62, Math.min(1.48, zoomFactor + step));
+      setZoomPct(Math.round((1 / zoomFactor) * 100));
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.max(240, Math.floor(entry.contentRect.width));
-      const h = Math.max(240, Math.floor(entry.contentRect.height));
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
+    const resizeObserver = new ResizeObserver(() => resizeStage());
     resizeObserver.observe(container);
 
-    const targetLook = new THREE.Vector3(0, 3.1, 0);
-    const desiredLook = new THREE.Vector3(0, 3.0, 0);
-    const desiredCamPos = new THREE.Vector3();
-    let frameId = 0;
-    let lastFrameTime = 0;
+    // Non-blocking WebGL2 fenceSync polling + ClientPerfTelemetryGuard (skipFirstN = 5)
+    let pendingFence: WebGLSync | null = null;
+    let pendingFenceIssuedMs = 0;
+    let rafId = 0;
+    let paceTimerId: number | null = null;
+    let lastTickMs = 0;
+    let lastRenderSubmitMs = 0;
     let simElapsed = 0;
+    let renderedFrames = 0;
     let isTabVisible = typeof document !== "undefined" ? !document.hidden : true;
     let isInViewport = true;
-    const fpsTracker = new FpsTelemetryAccumulator(500);
+    let disposed = false;
 
-    const reducedMotionMq =
-      typeof window !== "undefined" && typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-reduced-motion: reduce)")
-        : null;
-    let prefersReduced = reducedMotionMq?.matches ?? false;
+    const targetLook = new THREE.Vector3(0, 2.35, 0);
+    const desiredLook = new THREE.Vector3(0, 2.35, 0);
+    const desiredCamPos = new THREE.Vector3();
 
-    const setFpsLabel = (text: string) => {
-      if (fpsPillRef.current && fpsPillRef.current.textContent !== text) {
-        fpsPillRef.current.textContent = text;
+    const pollGpuFenceReady = (nowMs: number): boolean => {
+      if (!gl2 || !pendingFence) return true;
+      const status = gl2.clientWaitSync(pendingFence, 0, 0);
+      if (
+        status === gl2.ALREADY_SIGNALED ||
+        status === gl2.CONDITION_SATISFIED ||
+        status === gl2.WAIT_FAILED ||
+        nowMs - pendingFenceIssuedMs > 380
+      ) {
+        gl2.deleteSync(pendingFence);
+        pendingFence = null;
+        return true;
+      }
+      return false;
+    };
+
+    const publishTelemetryIfReady = () => {
+      const snap = perfGuard.getSnapshot();
+      // Publish window.__TVT_STAGE_METRICS__ only after sampleCount >= 1 (or upon disposal)
+      if (snap.sampleCount < 1 && !disposed) return;
+      const los = evaluateHeroFrustumLineOfSight(
+        camera,
+        scene,
+        heroAnchor,
+        2.6,
+        raycaster,
+        losRight,
+        losUp,
+        losTarget,
+        losDir
+      );
+      collectAndPublishStageMetrics(
+        scene,
+        renderer,
+        tierProfile.tier,
+        perfGuard.toStageMetricsPatch(),
+        los
+      );
+    };
+
+    const renderSingleStep = (nowMs: number) => {
+      const dt = lastTickMs > 0 ? clampFrameDelta(nowMs, lastTickMs, 0.05) : 0.016;
+      lastTickMs = nowMs;
+      lastRenderSubmitMs = nowMs;
+      simElapsed += dt;
+
+      const st = latestPropsRef.current;
+      const preset = CAMERA_PRESETS[st.cameraMode];
+      const baseAngle =
+        st.cameraMode === "PROOF_PATH"
+          ? activeLeafAzimuth + preset.yawBias
+          : preset.yawBias + Math.sin(simElapsed * 0.2) * 0.16;
+      const yaw = baseAngle + userYaw;
+      const effRadius = preset.radius * zoomFactor;
+      const effY = Math.max(1.8, (preset.y + userPitch * 5.2) * (0.85 + 0.15 * zoomFactor));
+
+      desiredCamPos.set(Math.sin(yaw) * effRadius, effY, Math.cos(yaw) * effRadius);
+      desiredLook.set(0, preset.lookY, 0);
+
+      const camAlpha = renderedFrames === 0 ? 1.0 : Math.max(0.08, expDampAlpha(6.5, dt));
+      camera.position.lerp(desiredCamPos, camAlpha);
+      targetLook.lerp(desiredLook, camAlpha);
+      camera.lookAt(targetLook);
+
+      // Measure ONLY actual CPU scene + WebGL render work (Rule 3 + Rule 14)
+      perfGuard.beginFrame();
+
+      zigguratMat.uniforms.uTime.value = simElapsed;
+      grothRingMat.uniforms.uTime.value = simElapsed;
+      floorMat.uniforms.uTime.value = simElapsed;
+      dvpBeamMatA.uniforms.uTime.value = simElapsed;
+      dvpBeamMatB.uniforms.uTime.value = simElapsed;
+
+      const ringSpeed = st.isBreach ? -1.45 : 0.58;
+      grothRing1.rotation.y = simElapsed * ringSpeed;
+      grothRing1.rotation.x = Math.sin(simElapsed * 0.42) * 0.34;
+      grothRing2.rotation.z = -simElapsed * ringSpeed * 0.75;
+      grothRing2.rotation.y = simElapsed * 0.26;
+
+      if (hopSegments.length > 0) {
+        const orbSpeed = st.isBreach ? 0.95 : 0.48;
+        for (const item of pulseOrbs) {
+          item.orb.visible = true;
+          const prog = (((simElapsed * orbSpeed + item.phase) % 1) + 1) % 1;
+          const scaled = prog * hopSegments.length;
+          const segIdx = Math.min(hopSegments.length - 1, Math.floor(scaled));
+          const localT = scaled - segIdx;
+          item.orb.position.lerpVectors(
+            hopSegments[segIdx].start,
+            hopSegments[segIdx].end,
+            localT
+          );
+        }
+      } else {
+        for (const item of pulseOrbs) {
+          item.orb.visible = false;
+        }
+      }
+
+      renderer.render(scene, camera);
+      perfGuard.endFrame();
+
+      if (gl2 && pendingFence === null) {
+        pendingFence = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        pendingFenceIssuedMs = nowMs;
+      }
+
+      renderedFrames += 1;
+      const snap = perfGuard.getSnapshot();
+      if (snap.sampleCount === 1 || snap.sampleCount === 3 || renderedFrames % 12 === 0) {
+        publishTelemetryIfReady();
       }
     };
 
-    const shouldRun = () => isTabVisible && isInViewport && !isPausedRef.current;
+    const shouldAnimate = () =>
+      !disposed && isTabVisible && isInViewport && !latestPropsRef.current.isPaused;
 
-    const stopLoop = () => {
-      if (frameId !== 0) {
-        cancelAnimationFrame(frameId);
-        frameId = 0;
+    const scheduleNext = () => {
+      if (!shouldAnimate() || rafId !== 0 || paceTimerId !== null) return;
+      if (tierProfile.tier === "balanced-swiftshader" && renderedFrames >= 6) {
+        // Rule 9 + Rule 11: yield cleanly via setTimeout between paced SwiftShader frames
+        // so Chromium's compositor always has idle slices for instant <2s screenshots!
+        paceTimerId = window.setTimeout(() => {
+          paceTimerId = null;
+          if (shouldAnimate() && rafId === 0) {
+            rafId = requestAnimationFrame(tick);
+          }
+        }, tierProfile.minFrameIntervalMs);
+      } else {
+        rafId = requestAnimationFrame(tick);
       }
-      lastFrameTime = 0;
-      fpsTracker.reset(0);
-      setFpsLabel(isPausedRef.current ? "PAUSED | 0.0 ms" : "IDLE | 0.0 ms");
     };
 
-    const animate = (now: number) => {
-      if (!shouldRun()) {
-        stopLoop();
+    const tick = (nowMs: number) => {
+      rafId = 0;
+      if (!shouldAnimate()) return;
+
+      // During first 6 warmup frames on SwiftShader, pace gently at 55ms so sampleCount >= 1
+      // completes within ~350ms, then switch to 130ms idle-yielding cadence.
+      const minGap =
+        tierProfile.tier === "balanced-swiftshader"
+          ? renderedFrames < 6
+            ? 55
+            : 0
+          : 0;
+      if (minGap > 0 && nowMs - lastRenderSubmitMs < minGap) {
+        scheduleNext();
         return;
       }
-      frameId = requestAnimationFrame(animate);
-      const dt = lastFrameTime > 0 ? Math.min(clampFrameDelta(now, lastFrameTime, 0.05), 0.05) : 0;
-      lastFrameTime = now;
 
-      const sample = fpsTracker.recordFrame(now);
-      if (sample) {
-        setFpsLabel(prefersReduced ? `REDUCED | ${sample.frameMs.toFixed(1)} ms` : sample.label);
+      if (!pollGpuFenceReady(nowMs) && tierProfile.tier === "balanced-swiftshader") {
+        scheduleNext();
+        return;
       }
 
-      if (!prefersReduced) {
-        simElapsed += dt;
-      }
-      const elapsedSec = simElapsed;
-
-      ring1.rotation.y = elapsedSec * 0.6;
-      ring1.rotation.x = Math.sin(elapsedSec * 0.45) * 0.35;
-      ring2.rotation.z = -elapsedSec * 0.45;
-      ring2.rotation.y = elapsedSec * 0.22;
-
-      const pulseFactor = prefersReduced
-        ? 1
-        : isBreach
-        ? 1 + Math.sin(elapsedSec * 7.5) * 0.08
-        : 1 + Math.sin(elapsedSec * 3.0) * 0.035;
-      for (const item of pulsingMeshes) {
-        item.mesh.scale.setScalar(item.baseScale * pulseFactor);
-      }
-
-      if (beamSegments.length > 0) {
-        const speed = isBreach ? 0.95 : 0.48;
-        pulseOrbs.forEach(({ orb, phase }) => {
-          const progress = (((elapsedSec * speed + phase) % 1) + 1) % 1;
-          const scaled = progress * beamSegments.length;
-          const segIdx = Math.max(0, Math.min(beamSegments.length - 1, Math.floor(scaled)));
-          const localT = Math.max(0, Math.min(1, scaled - segIdx));
-          const seg = beamSegments[segIdx];
-          if (seg) {
-            orb.position.lerpVectors(seg.start, seg.end, localT);
-          }
-        });
-      }
-
-      const mode = cameraModeRef.current;
-      const preset = CAMERA_PRESETS[mode];
-      const camAlpha = dt > 0 ? expDampAlpha(6.0, dt) : 0.1;
-
-      if (mode === "TOP") {
-        const yaw = userYawOffset;
-        desiredCamPos.set(Math.sin(yaw) * preset.radius, preset.y, Math.cos(yaw) * preset.radius);
-        desiredLook.set(0, preset.lookY, 0);
-      } else if (mode === "AUDIT PATH") {
-        const angle = activeAzimuthRef.current + 0.42 + userYawOffset;
-        const y = preset.y + userPitchOffset * 5;
-        desiredCamPos.set(Math.sin(angle) * preset.radius, y, Math.cos(angle) * preset.radius);
-        desiredLook.set(0, preset.lookY, 0);
-      } else {
-        const autoYaw =
-          0.72 + (prefersReduced ? 0 : Math.sin(elapsedSec * 0.18) * 0.22) + userYawOffset;
-        const y = preset.y + userPitchOffset * 6;
-        desiredCamPos.set(Math.sin(autoYaw) * preset.radius, y, Math.cos(autoYaw) * preset.radius);
-        desiredLook.set(0, preset.lookY, 0);
-      }
-
-      targetLook.lerp(desiredLook, camAlpha);
-      camera.position.lerp(desiredCamPos, camAlpha);
-      camera.lookAt(targetLook);
-      renderer.render(scene, camera);
+      renderSingleStep(nowMs);
+      scheduleNext();
     };
 
-    const startLoop = () => {
-      if (frameId !== 0 || !shouldRun()) return;
-      lastFrameTime = 0;
-      fpsTracker.reset(0);
-      frameId = requestAnimationFrame(animate);
-    };
-
-    syncLoopRef.current = () => {
-      if (shouldRun()) {
-        startLoop();
-      } else {
-        stopLoop();
-        renderer.render(scene, camera);
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
       }
-    };
-
-    resetOrbitRef.current = () => {
-      userYawOffset = 0;
-      userPitchOffset = 0;
-      if (!shouldRun()) {
-        const preset = CAMERA_PRESETS[cameraModeRef.current];
-        camera.position.set(Math.sin(0.72) * preset.radius, preset.y, Math.cos(0.72) * preset.radius);
-        targetLook.set(0, preset.lookY, 0);
-        camera.lookAt(targetLook);
-        renderer.render(scene, camera);
+      if (paceTimerId !== null) {
+        clearTimeout(paceTimerId);
+        paceTimerId = null;
       }
+      lastTickMs = 0;
     };
 
     const onVisibilityChange = () => {
       isTabVisible = !document.hidden;
       if (isTabVisible) {
-        startLoop();
+        scheduleNext();
       } else {
         stopLoop();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
-      prefersReduced = ev.matches;
-    };
-    reducedMotionMq?.addEventListener?.("change", onReducedMotionChange);
-
     const intersectionObserver =
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
             (entries) => {
-              const visible = entries.some(
-                (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05
+              isInViewport = entries.some(
+                (e) => e.isIntersecting && e.intersectionRatio >= 0.05
               );
-              isInViewport = visible;
-              if (visible) {
-                startLoop();
+              if (isInViewport) {
+                scheduleNext();
               } else {
                 stopLoop();
               }
@@ -688,60 +1275,164 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         : null;
     intersectionObserver?.observe(container);
 
-    // Render immediate first frame and kick off visibility/viewport-guarded rAF loop
-    camera.lookAt(targetLook);
-    renderer.render(scene, camera);
-    if (shouldRun()) {
-      startLoop();
+    stageRef.current = {
+      syncScene: () => {
+        syncScene();
+        if (!shouldAnimate()) {
+          renderer.render(scene, camera);
+        }
+        publishTelemetryIfReady();
+      },
+      setPaused: (paused: boolean) => {
+        perfGuard.setPaused(paused);
+        if (paused) {
+          stopLoop();
+          renderer.render(scene, camera);
+        } else {
+          scheduleNext();
+        }
+        publishTelemetryIfReady();
+      },
+      adjustZoom: (delta: number) => {
+        zoomFactor = Math.max(0.62, Math.min(1.48, zoomFactor + delta));
+        const pct = Math.round((1 / zoomFactor) * 100);
+        if (!shouldAnimate()) {
+          renderSingleStep(performance.now());
+        }
+        return pct;
+      },
+      resetOrbit: () => {
+        userYaw = 0;
+        userPitch = 0;
+        zoomFactor = 1.0;
+        if (!shouldAnimate()) {
+          renderSingleStep(performance.now());
+        }
+        return 100;
+      },
+    };
+
+    // Render crisp initial frame and start loop
+    renderSingleStep(performance.now());
+    if (latestPropsRef.current.isPaused) {
+      perfGuard.setPaused(true);
     } else {
-      stopLoop();
+      scheduleNext();
     }
 
     return () => {
-      syncLoopRef.current = null;
-      resetOrbitRef.current = null;
+      disposed = true;
+      stageRef.current = null;
       stopLoop();
+      if (gl2 && pendingFence) {
+        gl2.deleteSync(pendingFence);
+        pendingFence = null;
+      }
+      perfGuard.dispose();
+      publishTelemetryIfReady();
+
       resizeObserver.disconnect();
       intersectionObserver?.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      reducedMotionMq?.removeEventListener?.("change", onReducedMotionChange);
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      disposeThreeSceneResources(scene);
-      disposableGeometries.forEach((g) => g.dispose());
-      disposableMaterials.forEach((m) => m.dispose());
+
+      dvpGeoA.dispose();
+      dvpGeoB.dispose();
+      disposableGeos.forEach((g) => g.dispose());
+      disposableMats.forEach((m) => m.dispose());
+      pbrLib.disposeAll();
+      pmremRig.dispose();
       renderer.dispose();
     };
-  }, [webglOk, tree, proof, isBreach, pathNodeSet, siblingNodeSet, compromisedSet]);
+  }, [webglOk]);
+
+  // Sync declarative React state changes into the persistent WebGL2 scene (0 canvas unmounts!)
+  useEffect(() => {
+    stageRef.current?.syncScene();
+  }, [
+    tree,
+    proof,
+    verification,
+    selectedUserId,
+    cameraMode,
+    lightingMode,
+    r1csHashFamily,
+    dvpResult,
+    compromisedNodeIds,
+  ]);
+
+  useEffect(() => {
+    stageRef.current?.setPaused(isPaused);
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (cameraResetSeq > 0 && stageRef.current) {
+      setZoomPct(stageRef.current.resetOrbit());
+    }
+  }, [cameraResetSeq]);
+
+  const handleZoomStep = (delta: number) => {
+    if (stageRef.current) {
+      setZoomPct(stageRef.current.adjustZoom(delta));
+    }
+  };
+
+  const modeLabels: Record<VaultCameraMode, string> =
+    locale === "vi"
+      ? {
+          SOLVENCY: "KIM TỰ THÁP",
+          PROOF_PATH: "ĐƯỜNG DẪN O(LOG N)",
+          DVP_ESCROW: "TIA DVP PACS.008",
+          CUTAWAY: "MẶT CẮT R1CS CUTAWAY",
+        }
+      : {
+          SOLVENCY: "SOLVENCY PYRAMID",
+          PROOF_PATH: "PROOF PATH",
+          DVP_ESCROW: "DVP ESCROW",
+          CUTAWAY: "R1CS CUTAWAY",
+        };
 
   return (
-    <div className="vault-viewport-wrap">
+    <div className={`vault-viewport-wrap ${lightingMode === "daylight" ? "is-daylight" : "is-obsidian"}`}>
       {webglOk ? (
         <div
           ref={hostRef}
           className="vault-canvas-host"
-          aria-label="Interactive 3D Merkle Sum Tree Solvency Vault"
+          data-testid="zk-vault-canvas-host"
+          aria-label="Interactive 3D Subterranean Zurich Cryptographic Bullion Vault"
         />
       ) : (
-        <FallbackSvgPyramid
-          tree={tree}
-          pathNodeSet={pathNodeSet}
-          siblingNodeSet={siblingNodeSet}
-          isBreach={isBreach}
-          onSelectUser={onSelectUser}
-        />
+        <div className="vault-fallback-banner mono">
+          WEBGL2 UNAVAILABLE // DETERMINISTIC SHA-256 MERKLE-SUM VERIFIER ACTIVE
+        </div>
       )}
 
+      {/* Top HUD Bar: Crisp Semi-Opaque Architectural Pills (Rule 11: pure matte HUD) */}
       <div className="vault-overlay-top">
         <div className="vault-hud-box vault-hud-info">
-          <div className="card-kicker">{t.vaultKicker}</div>
-          <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
-            {t.vaultActivePath}: {selectedUserId} &rarr; ROOT ({tree.depth} {t.hopsUnit})
+          <div className="vault-hud-kicker-row">
+            <span className="card-kicker">{t.vaultKicker}</span>
+            <span className="hud-mode-pill mono" data-testid="hud-active-mode-pill">
+              {lightingMode === "obsidian"
+                ? locale === "vi"
+                  ? "OBSIDIAN HẦM NGẦM"
+                  : "OBSIDIAN VAULT"
+                : locale === "vi"
+                ? "ÁNH SÁNG SWISS"
+                : "SWISS DAYLIGHT"}{" "}
+              · {modeLabels[cameraMode]} · {r1csHashFamily === "Poseidon2" ? "POSEIDON2 240G" : "SHA-256 27,280G"}
+            </span>
           </div>
-          <div className="mono vault-hud-hint" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 2 }}>
-            {hoveredInfo
-              ? `${t.vaultInspectPrefix} ${hoveredInfo.userId} | ${hoveredInfo.label} | ${hoveredInfo.balance} | ${hoveredInfo.hash}`
+          <div className="mono vault-hud-path-line">
+            {t.vaultActivePath}: <strong>{selectedUserId}</strong> &rarr; ROOT ({tree.depth}{" "}
+            {t.hopsUnit}) · {dvpResult.status}
+          </div>
+          <div className="mono vault-hud-hint">
+            {hoveredCard
+              ? `${t.vaultInspectPrefix} L0-${hoveredCard.leafIdx} ${hoveredCard.userId} · ${hoveredCard.institutionName} · ${hoveredCard.balanceLabel} · ${hoveredCard.roleLabel} (${hoveredCard.hashShort})`
               : t.vaultHint}
           </div>
         </div>
@@ -750,41 +1441,39 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
           <div className="btn-row">
             <span
               className={`fps-telemetry-pill mono ${isPaused ? "paused" : ""}`}
-              title={locale === "vi" ? "Tần số khung hình 3D trực tiếp" : "Live 3D Frame Telemetry"}
+              data-testid="hud-fps-pill"
             >
               <span className="fps-dot" aria-hidden="true" />
-              <span ref={fpsPillRef}>{isPaused ? "PAUSED | 0.0 ms" : "60 FPS | 16.7 ms"}</span>
+              <span ref={fpsPillRef}>WARMUP | SW</span>
             </span>
-            {(["PYRAMID", "AUDIT PATH", "TOP"] as VaultCameraMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={`btn btn-sm ${cameraMode === mode ? "active" : ""}`}
-                onClick={() => onCameraModeChange(mode)}
-              >
-                {mode}
-              </button>
-            ))}
-            {onTogglePause && (
-              <button
-                type="button"
-                className={`btn btn-sm ${isPaused ? "btn-brass" : ""}`}
-                onClick={onTogglePause}
-                title="Space"
-                aria-pressed={isPaused}
-              >
-                {isPaused ? (locale === "vi" ? "CHẠY" : "PLAY") : locale === "vi" ? "DỪNG" : "PAUSE"}
-              </button>
-            )}
-            {onResetCamera && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onResetCamera}
-                title="R"
-              >
-                {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
-              </button>
+
+            <button
+              type="button"
+              className={`btn btn-sm ${lightingMode === "daylight" ? "active" : ""}`}
+              onClick={onToggleLightingMode}
+              data-testid="toggle-light-mode-btn"
+            >
+              {lightingMode === "obsidian"
+                ? locale === "vi"
+                  ? "LIGHT MODE (BAN NGÀY)"
+                  : "LIGHT MODE"
+                : locale === "vi"
+                ? "LIGHT MODE: BẬT"
+                : "LIGHT MODE: ON"}
+            </button>
+
+            {(["SOLVENCY", "PROOF_PATH", "DVP_ESCROW", "CUTAWAY"] as VaultCameraMode[]).map(
+              (mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`btn btn-sm ${cameraMode === mode ? "active" : ""}`}
+                  onClick={() => onCameraModeChange(mode)}
+                  data-testid={`cam-mode-${mode.toLowerCase()}`}
+                >
+                  {modeLabels[mode]}
+                </button>
+              )
             )}
           </div>
         </div>
@@ -797,102 +1486,71 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         </div>
       )}
 
+      {/* Bottom HUD Bar: Legend + Explicit +/- Zoom & Play/Reset Controls (Rule 12 & Rule 14) */}
       <div className="vault-overlay-bottom">
         <div className="vault-legend">
           <span className="legend-item">
-            <span className="legend-swatch" style={{ background: isBreach ? "#be123c" : "#0f4c3a" }} />
-            {isBreach ? t.vaultLegendCompromised : t.vaultLegendBeam}
+            <span className="legend-swatch" style={{ background: "#10b981" }} />
+            {t.vaultLegendBeam}
           </span>
           <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#b45309" }} />
+            <span className="legend-swatch" style={{ background: "#f59e0b" }} />
             {t.vaultLegendSiblings(proof.siblings.length)}
           </span>
           <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#d6d3cd" }} />
+            <span className="legend-swatch" style={{ background: "#ef4444" }} />
+            {t.vaultLegendCompromised}
+          </span>
+          <span className="legend-item">
+            <span className="legend-swatch" style={{ background: "#64748b" }} />
             {t.vaultLegendOpaque}
           </span>
         </div>
 
-        <div className="vault-hud-box vault-root-pill mono" style={{ fontSize: 10, padding: "5px 10px" }}>
-          ROOT: {shortHash(tree.rootHash, 10, 6)}
+        <div className="vault-zoom-cluster mono">
+          <button
+            type="button"
+            className="btn btn-sm zoom-step-btn"
+            onClick={() => handleZoomStep(0.1)}
+            aria-label={locale === "vi" ? "Thu nhỏ 3D (-)" : "Zoom out 3D (-)"}
+            title="Zoom out (-)"
+          >
+            -
+          </button>
+          <span className="zoom-readout">{zoomPct}%</span>
+          <button
+            type="button"
+            className="btn btn-sm zoom-step-btn"
+            onClick={() => handleZoomStep(-0.1)}
+            aria-label={locale === "vi" ? "Phóng to 3D (+)" : "Zoom in 3D (+)"}
+            title="Zoom in (+)"
+          >
+            +
+          </button>
+          {onTogglePause && (
+            <button
+              type="button"
+              className={`btn btn-sm ${isPaused ? "btn-brass" : ""}`}
+              onClick={onTogglePause}
+              aria-pressed={isPaused}
+            >
+              {isPaused
+                ? locale === "vi"
+                  ? "CHẠY"
+                  : "PLAY"
+                : locale === "vi"
+                ? "DỪNG"
+                : "PAUSE"}
+            </button>
+          )}
+          {onResetCamera && (
+            <button type="button" className="btn btn-sm" onClick={onResetCamera}>
+              {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+            </button>
+          )}
         </div>
       </div>
     </div>
-  );
-};
-
-interface FallbackProps {
-  tree: MerkleSumTreeSnapshot;
-  pathNodeSet: Set<string>;
-  siblingNodeSet: Set<string>;
-  isBreach: boolean;
-  onSelectUser: (userId: string) => void;
-}
-
-const FallbackSvgPyramid: React.FC<FallbackProps> = ({
-  tree,
-  pathNodeSet,
-  siblingNodeSet,
-  isBreach,
-  onSelectUser,
-}) => {
-  const width = 820;
-  const height = 430;
-  const levelGap = 76;
-
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      style={{ width: "100%", height: "100%", display: "block", background: "#f5f2eb" }}
-      aria-label="2D Fallback Merkle Sum Pyramid"
-    >
-      {tree.levels.map((nodes, lvl) => {
-        const y = height - 54 - lvl * levelGap;
-        const stepX = (width - 80) / nodes.length;
-        return nodes.map((node, idx) => {
-          const cx = 40 + stepX * (idx + 0.5);
-          const onPath = pathNodeSet.has(node.id);
-          const isSib = siblingNodeSet.has(node.id);
-          const fill =
-            isBreach && (onPath || node.isTampered)
-              ? "#be123c"
-              : onPath
-              ? "#0f4c3a"
-              : isSib
-              ? "#b45309"
-              : "#c7c1b6";
-          return (
-            <g
-              key={node.id}
-              style={{ cursor: node.userId ? "pointer" : "default" }}
-              onClick={() => node.userId && onSelectUser(node.userId)}
-            >
-              <rect
-                x={cx - (lvl === tree.depth ? 18 : 11)}
-                y={y - 11}
-                width={lvl === tree.depth ? 36 : 22}
-                height={22}
-                fill={fill}
-                stroke="#141917"
-                strokeWidth={0.8}
-              />
-              {lvl === 0 && (
-                <text
-                  x={cx}
-                  y={y + 24}
-                  textAnchor="middle"
-                  fontSize={8}
-                  fontFamily="JetBrains Mono, monospace"
-                  fill="#434b47"
-                >
-                  {idx + 1}
-                </text>
-              )}
-            </g>
-          );
-        });
-      })}
-    </svg>
   );
 };
 

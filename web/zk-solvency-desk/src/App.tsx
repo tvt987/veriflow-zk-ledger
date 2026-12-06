@@ -30,6 +30,7 @@ import type { VaultLightingMode } from "./components/zkStageMaterials";
 
 const MerkleVault3D = lazy(() => import("./components/MerkleVault3D"));
 const WorkbenchDeepSuite = lazy(() => import("./components/WorkbenchDeepSuite"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const WORKBENCH_TABS: readonly WorkbenchTab[] = ["merkle", "r1cs", "dvp", "epoch", "mica"];
 const REPLAY_SEED = 20261205;
@@ -48,6 +49,8 @@ export const App: React.FC = () => {
   const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [showDeepSuite, setShowDeepSuite] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const [docsEverOpened, setDocsEverOpened] = useState<boolean>(false);
 
   // R1CS, ISO 20022 DvP & Basel III LCR live state coupled directly to 3D Vault
   const [r1csUserCount, setR1csUserCount] = useState<number>(100_000);
@@ -141,6 +144,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (docsOpen) return;
       const action = matchStudioShortcut(ev, WORKBENCH_TABS.length);
       if (!action) return;
       switch (action.type) {
@@ -168,7 +172,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const t = TRANSLATIONS[locale];
 
@@ -366,6 +370,34 @@ export const App: React.FC = () => {
                 VI
               </button>
             </div>
+
+            <button
+              type="button"
+              className={`docs-launcher-btn mono ${docsOpen ? "active" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={docsOpen}
+              onClick={() => {
+                setShowShortcuts(false);
+                setDocsEverOpened(true);
+                setDocsOpen((prev) => !prev);
+              }}
+              data-testid="project-docs-launcher"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3 2.25H10.5L13 4.75V13.75H3V2.25Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M5.5 7H10.5M5.5 9.75H10.5M5.5 12H8.5"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                />
+              </svg>
+              <span>{locale === "vi" ? "TÀI LIỆU" : "DOCS & TECH"}</span>
+            </button>
 
             <button
               type="button"
@@ -782,6 +814,17 @@ export const App: React.FC = () => {
             </span>
           </div>
         </aside>
+      )}
+
+      {docsEverOpened && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            locale={locale}
+            lightingMode={lightingMode}
+          />
+        </Suspense>
       )}
     </div>
   );

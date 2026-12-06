@@ -26,6 +26,18 @@ import {
   createFacetedEmeraldCrystalGeometry,
 } from "./zkStageGeometries";
 import {
+  ZK_ACTIVITY_PHASES,
+  ZkActivityDirectorState,
+  ZkActivityPhaseId,
+  advanceZkActivityDirector,
+  computeZkChoreographyFrame,
+  createZkActivityDirectorState,
+  getZkActivityPhaseMeta,
+  selectZkActivityPhase,
+  toggleZkActivityAutoCycle,
+} from "../engines/zkActivityDirector";
+import { createLivingZkAuditorActors } from "../graphics/livingZkAuditorActors";
+import {
   collectAndPublishStageMetrics,
   createDvpEscrowBeamMaterial,
   createGroth16ProofRingMaterial,
@@ -41,10 +53,10 @@ const CAMERA_PRESETS: Record<
   VaultCameraMode,
   { radius: number; y: number; lookY: number; yawBias: number }
 > = {
-  SOLVENCY: { radius: 14.3, y: 6.95, lookY: 2.32, yawBias: 0.68 },
-  PROOF_PATH: { radius: 11.2, y: 5.4, lookY: 2.38, yawBias: 0.36 },
-  DVP_ESCROW: { radius: 12.0, y: 6.0, lookY: 1.95, yawBias: -0.52 },
-  CUTAWAY: { radius: 10.0, y: 5.05, lookY: 2.48, yawBias: 0.18 },
+  SOLVENCY: { radius: 15.1, y: 7.25, lookY: 2.58, yawBias: 0.66 },
+  PROOF_PATH: { radius: 11.4, y: 5.5, lookY: 2.42, yawBias: 0.36 },
+  DVP_ESCROW: { radius: 12.2, y: 6.1, lookY: 2.05, yawBias: -0.52 },
+  CUTAWAY: { radius: 10.2, y: 5.15, lookY: 2.52, yawBias: 0.18 },
 };
 
 export interface MerkleVault3DProps {
@@ -139,6 +151,7 @@ interface StageImperativeHandles {
   setPaused: (paused: boolean) => void;
   adjustZoom: (delta: number) => number;
   resetOrbit: () => number;
+  renderImmediate: () => void;
 }
 
 export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
@@ -169,6 +182,12 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   const [webglOk, setWebglOk] = useState<boolean>(() => checkWebGLSupport());
   const [zoomPct, setZoomPct] = useState<number>(100);
   const [hoveredLeafIdx, setHoveredLeafIdx] = useState<number | null>(null);
+
+  const directorStateRef = useRef<ZkActivityDirectorState>(
+    createZkActivityDirectorState("witness_seal", true)
+  );
+  const [activePhase, setActivePhase] = useState<ZkActivityPhaseId>("witness_seal");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
 
   const pathNodeSet = useMemo(
     () => new Set(collectPathNodeIds(proof.leafIndex, tree.depth)),
@@ -666,10 +685,16 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     disposableGeos.push(hsmGeo);
     disposableMats.push(hsmMat);
 
+    // 9. Wave 18 Living World & Interactive Actors (ZERO PointLights)
+    const livingActors = createLivingZkAuditorActors();
+    scene.add(livingActors.group);
+
     // Scratch objects allocated ONCE outside rAF
     const dummy = new THREE.Object3D();
     const colorScratch = new THREE.Color();
     const hopSegments: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
+    const cachedLeafPosMap = new Map<string, THREE.Vector3>();
+    const cachedRootPos = new THREE.Vector3(0, 4.62, 0);
     const upAxis = new THREE.Vector3(0, 1, 0);
     const hopDir = new THREE.Vector3();
     const hopMid = new THREE.Vector3();
@@ -735,14 +760,19 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
       conduitMat.color.set(st.lightingMode === "daylight" ? "#64748b" : "#475569");
       collarMat.color.set(st.isBreach ? "#ef4444" : "#34d399");
+      livingActors.setLightingMode(st.lightingMode);
 
       // Update 16 Institutional Pedestals + Contact Collars
+      cachedLeafPosMap.clear();
       const leaves = st.tree.levels[0];
       for (let i = 0; i < 16; i++) {
         const leaf = leaves[i];
         const entry = leaf ? positions.get(leaf.id) : undefined;
         const px = entry ? entry.pos.x : 0;
         const pz = entry ? entry.pos.z : 0;
+        if (leaf && entry) {
+          cachedLeafPosMap.set(leaf.id, entry.pos);
+        }
 
         dummy.position.set(px, 0.27, pz);
         dummy.rotation.set(0, 0, 0);
@@ -792,6 +822,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       const rootNodeId = `L${st.tree.depth}-0`;
       const rootEntry = positions.get(rootNodeId);
       const rootPos = rootEntry ? rootEntry.pos : new THREE.Vector3(0, 4.62, 0);
+      cachedRootPos.copy(rootPos);
 
       grothRing1.position.copy(rootPos);
       grothRing2.position.copy(rootPos);
@@ -1177,6 +1208,16 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         }
       }
 
+      // Advance Wave 18 Living World Activity Director & animate 3D Auditor/Console/Capsule/Crown
+      const prevDirState = directorStateRef.current;
+      const nextDirState = advanceZkActivityDirector(prevDirState, dt, st.isPaused);
+      directorStateRef.current = nextDirState;
+      if (nextDirState.activePhase !== prevDirState.activePhase) {
+        setActivePhase(nextDirState.activePhase);
+      }
+      const choreoFrame = computeZkChoreographyFrame(nextDirState, st.isBreach);
+      livingActors.update(simElapsed, dt, choreoFrame, cachedLeafPosMap, cachedRootPos);
+
       renderer.render(scene, camera);
       perfGuard.endFrame();
 
@@ -1192,8 +1233,13 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       }
     };
 
+    let isBgExternalPaused = false;
     const shouldAnimate = () =>
-      !disposed && isTabVisible && isInViewport && !latestPropsRef.current.isPaused;
+      !disposed &&
+      isTabVisible &&
+      isInViewport &&
+      !isBgExternalPaused &&
+      !latestPropsRef.current.isPaused;
 
     const scheduleNext = () => {
       if (!shouldAnimate() || rafId !== 0 || paceTimerId !== null) return;
@@ -1259,6 +1305,17 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
+    const onExternalBgPause = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
+      isBgExternalPaused = Boolean(detail?.paused);
+      if (isBgExternalPaused) {
+        stopLoop();
+      } else {
+        scheduleNext();
+      }
+    };
+    window.addEventListener("tvt:pause-bg-webgl", onExternalBgPause);
+
     const intersectionObserver =
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
@@ -1312,6 +1369,14 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         }
         return 100;
       },
+      renderImmediate: () => {
+        const choreoFrame = computeZkChoreographyFrame(
+          directorStateRef.current,
+          latestPropsRef.current.isBreach
+        );
+        livingActors.update(simElapsed, 0.016, choreoFrame, cachedLeafPosMap, cachedRootPos);
+        renderer.render(scene, camera);
+      },
     };
 
     // Render crisp initial frame and start loop
@@ -1336,11 +1401,13 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       resizeObserver.disconnect();
       intersectionObserver?.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("tvt:pause-bg-webgl", onExternalBgPause);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
 
+      livingActors.dispose();
       dvpGeoA.dispose();
       dvpGeoB.dispose();
       disposableGeos.forEach((g) => g.dispose());
@@ -1379,6 +1446,55 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   const handleZoomStep = (delta: number) => {
     if (stageRef.current) {
       setZoomPct(stageRef.current.adjustZoom(delta));
+    }
+  };
+
+  const handleSelectActivityPhase = (phaseId: ZkActivityPhaseId) => {
+    const next = selectZkActivityPhase(directorStateRef.current, phaseId, true);
+    directorStateRef.current = next;
+    setActivePhase(next.activePhase);
+    setAutoCycle(next.autoCycle);
+    stageRef.current?.renderImmediate();
+  };
+
+  const handleToggleAutoCycle = () => {
+    const next = toggleZkActivityAutoCycle(directorStateRef.current);
+    directorStateRef.current = next;
+    setAutoCycle(next.autoCycle);
+  };
+
+  const effectiveDisplayPhase: ZkActivityPhaseId = isBreach ? "tamper_trap" : activePhase;
+  const activePhaseMeta = getZkActivityPhaseMeta(effectiveDisplayPhase);
+
+  const renderPhaseIcon = (phaseId: ZkActivityPhaseId) => {
+    switch (phaseId) {
+      case "witness_seal":
+        return (
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.2" stroke="currentColor" strokeWidth="1.4" />
+            <circle cx="6" cy="6" r="1.5" fill="currentColor" />
+          </svg>
+        );
+      case "snark_prove":
+        return (
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 1.2L10.4 6L6 10.8L1.6 6L6 1.2Z" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M6 3.5V8.5" stroke="currentColor" strokeWidth="1.2" />
+          </svg>
+        );
+      case "tamper_trap":
+        return (
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 1.5L10.8 9.8H1.2L6 1.5Z" stroke="currentColor" strokeWidth="1.35" />
+            <path d="M6 4.7V7.2" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        );
+      case "solvency_ok":
+        return (
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M2 8.8L3.3 3.6L6 6.1L8.7 3.6L10 8.8H2Z" stroke="currentColor" strokeWidth="1.3" />
+          </svg>
+        );
     }
   };
 
@@ -1488,68 +1604,132 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         </div>
       )}
 
-      {/* Bottom HUD Bar: Legend + Explicit +/- Zoom & Play/Reset Controls (Rule 12 & Rule 14) */}
+      {/* Bottom HUD Bar: ZK Audit Living Proof Bar + Legend + Explicit +/- Zoom & Play/Reset Controls */}
       <div className="vault-overlay-bottom">
-        <div className="vault-legend">
-          <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#10b981" }} />
-            {t.vaultLegendBeam}
-          </span>
-          <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#f59e0b" }} />
-            {t.vaultLegendSiblings(proof.siblings.length)}
-          </span>
-          <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#ef4444" }} />
-            {t.vaultLegendCompromised}
-          </span>
-          <span className="legend-item">
-            <span className="legend-swatch" style={{ background: "#64748b" }} />
-            {t.vaultLegendOpaque}
-          </span>
+        <div
+          className="zk-living-proof-bar mono"
+          role="region"
+          aria-label={locale === "vi" ? "Thanh Điều Phối Kiểm Toán ZK Sống" : "ZK Audit Living Proof Director"}
+          data-testid="zk-living-proof-bar"
+        >
+          <div className="zk-proof-bar-head">
+            <span className="zk-proof-bar-title">
+              <span
+                className="zk-phase-dot"
+                style={{ backgroundColor: activePhaseMeta.accentHex }}
+                aria-hidden="true"
+              />
+              {locale === "vi" ? "KIỂM TOÁN ZK" : "ZK LIVING PROOF"}
+            </span>
+            <span
+              className="zk-proof-status-pill"
+              style={{ borderColor: activePhaseMeta.accentHex, color: activePhaseMeta.accentHex }}
+            >
+              {locale === "vi" ? activePhaseMeta.statusBadgeVi : activePhaseMeta.statusBadgeEn}
+            </span>
+          </div>
+
+          <div className="zk-proof-phase-group" role="group" aria-label="ZK Proof Activity Phases">
+            {ZK_ACTIVITY_PHASES.map((phase) => {
+              const isActive = effectiveDisplayPhase === phase.id;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  className={`zk-phase-btn ${isActive ? "is-active" : ""} phase-${phase.id}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectActivityPhase(phase.id)}
+                  title={locale === "vi" ? phase.viCaption : phase.enCaption}
+                  data-testid={`zk-phase-${phase.id}`}
+                >
+                  {renderPhaseIcon(phase.id)}
+                  <span className="zk-phase-code">{phase.code}</span>
+                  <span>{locale === "vi" ? phase.viLabel : phase.enLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className={`zk-auto-btn ${autoCycle ? "is-on" : ""}`}
+            aria-pressed={autoCycle}
+            onClick={handleToggleAutoCycle}
+            data-testid="zk-auto-cycle-btn"
+          >
+            <span className="zk-auto-dot" aria-hidden="true" />
+            {locale === "vi"
+              ? autoCycle
+                ? "TỰ ĐỘNG"
+                : "GHIM PHA"
+              : autoCycle
+              ? "AUTO CYCLE"
+              : "PINNED"}
+          </button>
         </div>
 
-        <div className="vault-zoom-cluster mono">
-          <button
-            type="button"
-            className="btn btn-sm zoom-step-btn"
-            onClick={() => handleZoomStep(0.1)}
-            aria-label={locale === "vi" ? "Thu nhỏ 3D (-)" : "Zoom out 3D (-)"}
-            title="Zoom out (-)"
-          >
-            -
-          </button>
-          <span className="zoom-readout">{zoomPct}%</span>
-          <button
-            type="button"
-            className="btn btn-sm zoom-step-btn"
-            onClick={() => handleZoomStep(-0.1)}
-            aria-label={locale === "vi" ? "Phóng to 3D (+)" : "Zoom in 3D (+)"}
-            title="Zoom in (+)"
-          >
-            +
-          </button>
-          {onTogglePause && (
+        <div className="vault-bottom-utility-row">
+          <div className="vault-legend">
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: "#10b981" }} />
+              {t.vaultLegendBeam}
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: "#f59e0b" }} />
+              {t.vaultLegendSiblings(proof.siblings.length)}
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: "#ef4444" }} />
+              {t.vaultLegendCompromised}
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: "#64748b" }} />
+              {t.vaultLegendOpaque}
+            </span>
+          </div>
+
+          <div className="vault-zoom-cluster mono">
             <button
               type="button"
-              className={`btn btn-sm ${isPaused ? "btn-brass" : ""}`}
-              onClick={onTogglePause}
-              aria-pressed={isPaused}
+              className="btn btn-sm zoom-step-btn"
+              onClick={() => handleZoomStep(0.1)}
+              aria-label={locale === "vi" ? "Thu nhỏ 3D (-)" : "Zoom out 3D (-)"}
+              title="Zoom out (-)"
             >
-              {isPaused
-                ? locale === "vi"
-                  ? "CHẠY"
-                  : "PLAY"
-                : locale === "vi"
-                ? "DỪNG"
-                : "PAUSE"}
+              -
             </button>
-          )}
-          {onResetCamera && (
-            <button type="button" className="btn btn-sm" onClick={onResetCamera}>
-              {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+            <span className="zoom-readout">{zoomPct}%</span>
+            <button
+              type="button"
+              className="btn btn-sm zoom-step-btn"
+              onClick={() => handleZoomStep(-0.1)}
+              aria-label={locale === "vi" ? "Phóng to 3D (+)" : "Zoom in 3D (+)"}
+              title="Zoom in (+)"
+            >
+              +
             </button>
-          )}
+            {onTogglePause && (
+              <button
+                type="button"
+                className={`btn btn-sm ${isPaused ? "btn-brass" : ""}`}
+                onClick={onTogglePause}
+                aria-pressed={isPaused}
+              >
+                {isPaused
+                  ? locale === "vi"
+                    ? "CHẠY"
+                    : "PLAY"
+                  : locale === "vi"
+                  ? "DỪNG"
+                  : "PAUSE"}
+              </button>
+            )}
+            {onResetCamera && (
+              <button type="button" className="btn btn-sm" onClick={onResetCamera}>
+                {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

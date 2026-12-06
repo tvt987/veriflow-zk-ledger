@@ -280,6 +280,8 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type =
       tierProfile.tier === "balanced-swiftshader"
         ? THREE.PCFShadowMap

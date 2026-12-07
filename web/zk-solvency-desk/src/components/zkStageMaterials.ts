@@ -8,6 +8,9 @@ export interface VaultTierProfile {
   readonly rendererString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
+  readonly pbrTextureSize: 128 | 256;
+  readonly allowBloom: boolean;
   readonly minFrameIntervalMs: number;
 }
 
@@ -43,14 +46,20 @@ export function detectVaultRenderTier(
       rendererString,
       maxDpr: 1.0,
       shadowMapSize: 512,
-      minFrameIntervalMs: 130,
+      shadowMapType: THREE.BasicShadowMap,
+      pbrTextureSize: 128,
+      allowBloom: false,
+      minFrameIntervalMs: 110,
     };
   }
   return {
     tier: "high-gpu",
     rendererString,
     maxDpr: 2.0,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
+    shadowMapType: THREE.PCFSoftShadowMap,
+    pbrTextureSize: 256,
+    allowBloom: true,
     minFrameIntervalMs: 0,
   };
 }
@@ -79,7 +88,6 @@ export function normalizeGeometryBoxUvs(
     const nz = Math.abs(norm.getZ(i));
 
     if (ny >= nx && ny >= nz) {
-      uvs[i * 2] = x * texelScale + 0.5;
       uvs[i * 2] = x * texelScale + 0.5;
       uvs[i * 2 + 1] = z * texelScale + 0.5;
     } else if (nx >= nz) {
@@ -169,45 +177,59 @@ function bakeStudioPmrem(
 }
 
 export class ZkStagePmremController {
-  private readonly obsidianTarget: THREE.WebGLRenderTarget;
-  private readonly daylightTarget: THREE.WebGLRenderTarget;
+  private readonly renderer: THREE.WebGLRenderer;
+  private obsidianTarget: THREE.WebGLRenderTarget | null = null;
+  private daylightTarget: THREE.WebGLRenderTarget | null = null;
   private appliedMode: VaultLightingMode | null = null;
   private disposed = false;
 
   constructor(renderer: THREE.WebGLRenderer) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
+    this.renderer = renderer;
+  }
 
-    // ObsidianLabPMREM — Subterranean Zurich Cryptographic Bullion Chamber
-    this.obsidianTarget = bakeStudioPmrem(
-      pmrem,
-      "#050912",
-      "#0d1728",
-      "#03060c",
-      [
-        { pos: [-7, 22, 0], lookAt: [-7, 0, 0], size: [3.4, 28], colorHex: "#dceeff", intensity: 4.8 },
-        { pos: [7, 22, 0], lookAt: [7, 0, 0], size: [3.4, 28], colorHex: "#b8e2ff", intensity: 4.4 },
-        { pos: [-19, 7, -11], lookAt: [0, 2.5, 0], size: [18, 4.6], colorHex: "#34d399", intensity: 3.1 },
-        { pos: [19, 6.5, 11], lookAt: [0, 2.5, 0], size: [15, 4.2], colorHex: "#f59e0b", intensity: 2.3 },
-      ],
-      0.02
-    );
+  private ensureTarget(mode: VaultLightingMode): THREE.WebGLRenderTarget {
+    if (mode === "obsidian") {
+      if (!this.obsidianTarget) {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        pmrem.compileEquirectangularShader();
+        // ObsidianLabPMREM — Subterranean Zurich Cryptographic Bullion Chamber
+        this.obsidianTarget = bakeStudioPmrem(
+          pmrem,
+          "#050912",
+          "#0d1728",
+          "#03060c",
+          [
+            { pos: [-7, 22, 0], lookAt: [-7, 0, 0], size: [3.4, 28], colorHex: "#dceeff", intensity: 4.8 },
+            { pos: [7, 22, 0], lookAt: [7, 0, 0], size: [3.4, 28], colorHex: "#b8e2ff", intensity: 4.4 },
+            { pos: [-19, 7, -11], lookAt: [0, 2.5, 0], size: [18, 4.6], colorHex: "#34d399", intensity: 3.1 },
+            { pos: [19, 6.5, 11], lookAt: [0, 2.5, 0], size: [15, 4.2], colorHex: "#f59e0b", intensity: 2.3 },
+          ],
+          0.02
+        );
+        pmrem.dispose();
+      }
+      return this.obsidianTarget;
+    }
 
-    // ClinicalDaylightPMREM — Swiss Daylight Regulatory Audit Chamber
-    this.daylightTarget = bakeStudioPmrem(
-      pmrem,
-      "#cfdbe9",
-      "#edf2f7",
-      "#babec4",
-      [
-        { pos: [0, 24, 0], lookAt: [0, 0, 0], size: [28, 28], colorHex: "#ffffff", intensity: 3.1 },
-        { pos: [20, 12, 9], lookAt: [0, 2, 0], size: [16, 10], colorHex: "#f7fbff", intensity: 2.6 },
-        { pos: [-20, 10, -9], lookAt: [0, 2, 0], size: [16, 10], colorHex: "#d6e8f8", intensity: 1.85 },
-      ],
-      0.038
-    );
-
-    pmrem.dispose();
+    if (!this.daylightTarget) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      pmrem.compileEquirectangularShader();
+      // ClinicalDaylightPMREM — Swiss Daylight Regulatory Audit Chamber (baked lazily on toggle)
+      this.daylightTarget = bakeStudioPmrem(
+        pmrem,
+        "#cfdbe9",
+        "#edf2f7",
+        "#babec4",
+        [
+          { pos: [0, 24, 0], lookAt: [0, 0, 0], size: [28, 28], colorHex: "#ffffff", intensity: 3.1 },
+          { pos: [20, 12, 9], lookAt: [0, 2, 0], size: [16, 10], colorHex: "#f7fbff", intensity: 2.6 },
+          { pos: [-20, 10, -9], lookAt: [0, 2, 0], size: [16, 10], colorHex: "#d6e8f8", intensity: 1.85 },
+        ],
+        0.038
+      );
+      pmrem.dispose();
+    }
+    return this.daylightTarget;
   }
 
   applyMode(
@@ -224,7 +246,7 @@ export class ZkStagePmremController {
     this.appliedMode = mode;
 
     if (mode === "obsidian") {
-      scene.environment = this.obsidianTarget.texture;
+      scene.environment = this.ensureTarget("obsidian").texture;
       scene.environmentIntensity = 1.05;
       scene.background = new THREE.Color("#06090f");
       if (scene.fog instanceof THREE.Fog) {
@@ -243,7 +265,7 @@ export class ZkStagePmremController {
       rimLight.intensity = 0.92;
       rimLight.position.set(-11, 8.5, -9.5);
     } else {
-      scene.environment = this.daylightTarget.texture;
+      scene.environment = this.ensureTarget("daylight").texture;
       scene.environmentIntensity = 0.96;
       scene.background = new THREE.Color("#eef2f7");
       if (scene.fog instanceof THREE.Fog) {
@@ -268,8 +290,10 @@ export class ZkStagePmremController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.obsidianTarget.dispose();
-    this.daylightTarget.dispose();
+    this.obsidianTarget?.dispose();
+    this.daylightTarget?.dispose();
+    this.obsidianTarget = null;
+    this.daylightTarget = null;
   }
 }
 
@@ -377,9 +401,9 @@ function buildMetalStack(
   metalBase: number,
   flutes: number,
   seed: number,
-  repeat: number
+  repeat: number,
+  size: 128 | 256 = 256
 ): ZkPbrStack {
-  const size = 256;
   const albedo = new Uint8Array(new ArrayBuffer(size * size * 4));
   const rough = new Uint8Array(new ArrayBuffer(size * size * 4));
   const metal = new Uint8Array(new ArrayBuffer(size * size * 4));
@@ -437,8 +461,7 @@ function buildMetalStack(
   };
 }
 
-function buildAshlarStoneStack(seed: number, repeat: number): ZkPbrStack {
-  const size = 256;
+function buildAshlarStoneStack(seed: number, repeat: number, size: 128 | 256 = 256): ZkPbrStack {
   const albedo = new Uint8Array(new ArrayBuffer(size * size * 4));
   const rough = new Uint8Array(new ArrayBuffer(size * size * 4));
   const height = new Float32Array(size * size);
@@ -487,12 +510,13 @@ function buildAshlarStoneStack(seed: number, repeat: number): ZkPbrStack {
   };
 }
 
-export function createZkStagePbrLibrary(): ZkStagePbrLibrary {
-  const brushedPlatinum = buildMetalStack([0.82, 0.86, 0.91], 0.24, 0.92, 16, 101, 1.0);
-  const gunmetalObsidian = buildMetalStack([0.13, 0.16, 0.21], 0.32, 0.86, 8, 202, 1.25);
-  const sovereignGold = buildMetalStack([0.88, 0.69, 0.32], 0.22, 0.94, 12, 303, 1.0);
-  const forgedCarbonHsm = buildMetalStack([0.09, 0.12, 0.17], 0.36, 0.64, 32, 404, 1.5);
-  const ashlarStone = buildAshlarStoneStack(505, 1.5);
+export function createZkStagePbrLibrary(textureSize: 128 | 256 = 256): ZkStagePbrLibrary {
+  const size: 128 | 256 = textureSize <= 128 ? 128 : 256;
+  const brushedPlatinum = buildMetalStack([0.82, 0.86, 0.91], 0.24, 0.92, 16, 101, 1.0, size);
+  const gunmetalObsidian = buildMetalStack([0.13, 0.16, 0.21], 0.32, 0.86, 8, 202, 1.25, size);
+  const sovereignGold = buildMetalStack([0.88, 0.69, 0.32], 0.22, 0.94, 12, 303, 1.0, size);
+  const forgedCarbonHsm = buildMetalStack([0.09, 0.12, 0.17], 0.36, 0.64, 32, 404, 1.5, size);
+  const ashlarStone = buildAshlarStoneStack(505, 1.5, size);
 
   return {
     brushedPlatinum,

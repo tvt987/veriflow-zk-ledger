@@ -1,4 +1,12 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { computeBaselLcr } from "./engines/epochSolvencyEngine";
 import {
   DEFAULT_ACCOUNTS,
@@ -176,14 +184,28 @@ export const App: React.FC = () => {
 
   const t = TRANSLATIONS[locale];
 
+  // Wave 19G: Defer non-urgent Poseidon/SHA-256 Merkle, Groth16 R1CS, DvP & Basel III LCR
+  // computations so sliders, presets & pedestal selection keep <16ms INP.
+  const deferredActiveAttack = useDeferredValue(activeAttack);
+  const deferredSelectedUserId = useDeferredValue(selectedUserId);
+  const deferredOnChainReservesCents = useDeferredValue(onChainReservesCents);
+  const deferredR1csUserCount = useDeferredValue(r1csUserCount);
+  const deferredR1csHashFamily = useDeferredValue(r1csHashFamily);
+  const deferredR1csBitWidth = useDeferredValue(r1csBitWidth);
+  const deferredDvpFaultMode = useDeferredValue(dvpFaultMode);
+  const deferredRedemptionShockPercent = useDeferredValue(redemptionShockPercent);
+  const deferredMarketHaircutPercent = useDeferredValue(marketHaircutPercent);
+
   const ledgerState = useMemo(() => {
-    if (activeAttack !== null) {
+    if (deferredActiveAttack !== null) {
       const targetUser =
-        activeAttack === "NegativeBalanceInjection" ? "ZUR-CUST-001" : selectedUserId;
+        deferredActiveAttack === "NegativeBalanceInjection"
+          ? "ZUR-CUST-001"
+          : deferredSelectedUserId;
       const sim = simulateFraud(
         DEFAULT_ACCOUNTS,
-        onChainReservesCents,
-        activeAttack,
+        deferredOnChainReservesCents,
+        deferredActiveAttack,
         targetUser,
         4_200_000_000
       );
@@ -197,12 +219,12 @@ export const App: React.FC = () => {
       };
     }
 
-    const honestTree = buildMerkleSumTree(DEFAULT_ACCOUNTS, onChainReservesCents);
-    const validUser = honestTree.accounts.some((a) => a.userId === selectedUserId)
-      ? selectedUserId
+    const honestTree = buildMerkleSumTree(DEFAULT_ACCOUNTS, deferredOnChainReservesCents);
+    const validUser = honestTree.accounts.some((a) => a.userId === deferredSelectedUserId)
+      ? deferredSelectedUserId
       : honestTree.accounts[0].userId;
     const proof = generateInclusionProof(honestTree, validUser);
-    const verification = verifyInclusionAndSolvency(proof, onChainReservesCents);
+    const verification = verifyInclusionAndSolvency(proof, deferredOnChainReservesCents);
 
     return {
       tree: honestTree,
@@ -212,53 +234,111 @@ export const App: React.FC = () => {
       compromisedNodeIds: [] as string[],
       attackDescription: null as string | null,
     };
-  }, [activeAttack, selectedUserId, onChainReservesCents]);
+  }, [deferredActiveAttack, deferredSelectedUserId, deferredOnChainReservesCents]);
 
   const r1csReport = useMemo(
-    () => analyzeR1csCircuit(r1csUserCount, r1csHashFamily, r1csBitWidth),
-    [r1csUserCount, r1csHashFamily, r1csBitWidth]
+    () => analyzeR1csCircuit(deferredR1csUserCount, deferredR1csHashFamily, deferredR1csBitWidth),
+    [deferredR1csUserCount, deferredR1csHashFamily, deferredR1csBitWidth]
   );
 
   const dvpResult = useMemo(() => {
     const base = createDefaultDvpTrade();
     return executeAtomicDvP({
       ...base,
-      simulateCashShortfall: dvpFaultMode === "CASH_SHORTFALL",
-      simulateBondShortfall: dvpFaultMode === "BOND_SHORTFALL",
+      simulateCashShortfall: deferredDvpFaultMode === "CASH_SHORTFALL",
+      simulateBondShortfall: deferredDvpFaultMode === "BOND_SHORTFALL",
     });
-  }, [dvpFaultMode]);
+  }, [deferredDvpFaultMode]);
 
   const lcrAssessment = useMemo(() => {
     const safeLiab = Math.max(100_000_000, ledgerState.tree.rootSumCents);
     return computeBaselLcr(
       safeLiab,
       ledgerState.tree.onChainReservesCents,
-      redemptionShockPercent,
-      marketHaircutPercent
+      deferredRedemptionShockPercent,
+      deferredMarketHaircutPercent
     );
   }, [
     ledgerState.tree.rootSumCents,
     ledgerState.tree.onChainReservesCents,
-    redemptionShockPercent,
-    marketHaircutPercent,
+    deferredRedemptionShockPercent,
+    deferredMarketHaircutPercent,
   ]);
 
   const handleSelectUser = (userId: string) => {
-    if (activeAttack === "NegativeBalanceInjection" && userId !== "PHANTOM-NEG-999") {
-      setActiveAttack(null);
-    }
-    setSelectedUserId(userId);
-    setReplayStepCount((n) => n + 1);
+    startTransition(() => {
+      if (activeAttack === "NegativeBalanceInjection" && userId !== "PHANTOM-NEG-999") {
+        setActiveAttack(null);
+      }
+      setSelectedUserId(userId);
+      setReplayStepCount((n) => n + 1);
+    });
   };
 
   const handleTriggerAttack = (attack: FraudAttackType | null) => {
-    setActiveAttack(attack);
-    if (attack === "NegativeBalanceInjection") {
-      setCameraMode("PROOF_PATH");
-    } else if (attack === null && selectedUserId === "PHANTOM-NEG-999") {
-      setSelectedUserId(DEFAULT_ACCOUNTS[0].userId);
-    }
-    setReplayStepCount((n) => n + 1);
+    startTransition(() => {
+      setActiveAttack(attack);
+      if (attack === "NegativeBalanceInjection") {
+        setCameraMode("PROOF_PATH");
+      } else if (attack === null && selectedUserId === "PHANTOM-NEG-999") {
+        setSelectedUserId(DEFAULT_ACCOUNTS[0].userId);
+      }
+      setReplayStepCount((n) => n + 1);
+    });
+  };
+
+  const handleTabChange = (tab: WorkbenchTab) => {
+    startTransition(() => {
+      setActiveTab(tab);
+    });
+  };
+
+  const handleReservesChange = (cents: number) => {
+    startTransition(() => {
+      setOnChainReservesCents(cents);
+    });
+  };
+
+  const handleR1csUserCountChange = (count: number) => {
+    startTransition(() => {
+      setR1csUserCount(count);
+    });
+  };
+
+  const handleR1csHashFamilyChange = (family: HashCircuitFamily) => {
+    startTransition(() => {
+      setR1csHashFamily(family);
+    });
+  };
+
+  const handleR1csBitWidthChange = (bits: number) => {
+    startTransition(() => {
+      setR1csBitWidth(bits);
+    });
+  };
+
+  const handleDvpFaultModeChange = (mode: DvpFaultMode) => {
+    startTransition(() => {
+      setDvpFaultMode(mode);
+    });
+  };
+
+  const handleRedemptionShockChange = (pct: number) => {
+    startTransition(() => {
+      setRedemptionShockPercent(pct);
+    });
+  };
+
+  const handleMarketHaircutChange = (pct: number) => {
+    startTransition(() => {
+      setMarketHaircutPercent(pct);
+    });
+  };
+
+  const handleTamperEpochChange = (epochNum: number | null) => {
+    startTransition(() => {
+      setTamperEpochNumber(epochNum);
+    });
   };
 
   const handleSealReplayBundle = async () => {
@@ -438,7 +518,9 @@ export const App: React.FC = () => {
                 onCameraModeChange={setCameraMode}
                 lightingMode={lightingMode}
                 onToggleLightingMode={() =>
-                  setLightingMode((prev) => (prev === "obsidian" ? "daylight" : "obsidian"))
+                  startTransition(() =>
+                    setLightingMode((prev) => (prev === "obsidian" ? "daylight" : "obsidian"))
+                  )
                 }
                 r1csHashFamily={r1csHashFamily}
                 dvpResult={dvpResult}
@@ -452,6 +534,7 @@ export const App: React.FC = () => {
                   setCameraResetSeq((n) => n + 1);
                 }}
                 locale={locale}
+                docsOpen={docsOpen}
                 t={t}
               />
             </Suspense>
@@ -584,7 +667,7 @@ export const App: React.FC = () => {
                   className={`btn btn-sm ${
                     r1csHashFamily === "Poseidon2" ? "btn-forest" : ""
                   }`}
-                  onClick={() => setR1csHashFamily("Poseidon2")}
+                  onClick={() => handleR1csHashFamilyChange("Poseidon2")}
                 >
                   POSEIDON2 (240G)
                 </button>
@@ -593,7 +676,7 @@ export const App: React.FC = () => {
                   className={`btn btn-sm btn-brass ${
                     r1csHashFamily === "Sha256" ? "active" : ""
                   }`}
-                  onClick={() => setR1csHashFamily("Sha256")}
+                  onClick={() => handleR1csHashFamilyChange("Sha256")}
                 >
                   SHA-256 (27,280G)
                 </button>
@@ -603,8 +686,10 @@ export const App: React.FC = () => {
                     dvpFaultMode === "NONE" ? "btn-forest" : ""
                   }`}
                   onClick={() => {
-                    setDvpFaultMode("NONE");
-                    setCameraMode("DVP_ESCROW");
+                    startTransition(() => {
+                      setDvpFaultMode("NONE");
+                      setCameraMode("DVP_ESCROW");
+                    });
                   }}
                 >
                   {locale === "vi" ? "DVP NGUYÊN TỬ" : "PACS.008 SETTLE"}
@@ -615,10 +700,12 @@ export const App: React.FC = () => {
                     dvpFaultMode !== "NONE" ? "active" : ""
                   }`}
                   onClick={() => {
-                    setDvpFaultMode((prev) =>
-                      prev === "CASH_SHORTFALL" ? "NONE" : "CASH_SHORTFALL"
-                    );
-                    setCameraMode("DVP_ESCROW");
+                    startTransition(() => {
+                      setDvpFaultMode((prev) =>
+                        prev === "CASH_SHORTFALL" ? "NONE" : "CASH_SHORTFALL"
+                      );
+                      setCameraMode("DVP_ESCROW");
+                    });
                   }}
                 >
                   {locale === "vi" ? "HOÀN TÁC DVP" : "DVP ROLLBACK"}
@@ -629,8 +716,10 @@ export const App: React.FC = () => {
                     redemptionShockPercent <= 35 ? "btn-forest" : ""
                   }`}
                   onClick={() => {
-                    setRedemptionShockPercent(35);
-                    setMarketHaircutPercent(0);
+                    startTransition(() => {
+                      setRedemptionShockPercent(35);
+                      setMarketHaircutPercent(0);
+                    });
                   }}
                 >
                   LCR 35% PASS
@@ -641,8 +730,10 @@ export const App: React.FC = () => {
                     redemptionShockPercent >= 60 ? "active" : ""
                   }`}
                   onClick={() => {
-                    setRedemptionShockPercent(60);
-                    setMarketHaircutPercent(15);
+                    startTransition(() => {
+                      setRedemptionShockPercent(60);
+                      setMarketHaircutPercent(15);
+                    });
                   }}
                 >
                   LCR 60% BREACH
@@ -730,32 +821,32 @@ export const App: React.FC = () => {
             >
               <WorkbenchDeepSuite
                 activeTab={activeTab}
-                onTabChange={setActiveTab}
+                onTabChange={handleTabChange}
                 tree={ledgerState.tree}
                 proof={ledgerState.proof}
                 verification={ledgerState.verification}
                 selectedUserId={ledgerState.effectiveUserId}
                 onSelectUser={handleSelectUser}
                 onChainReservesCents={onChainReservesCents}
-                onReservesChange={setOnChainReservesCents}
+                onReservesChange={handleReservesChange}
                 activeAttack={activeAttack}
                 attackDescription={ledgerState.attackDescription}
                 onTriggerAttack={handleTriggerAttack}
                 r1csUserCount={r1csUserCount}
-                onR1csUserCountChange={setR1csUserCount}
+                onR1csUserCountChange={handleR1csUserCountChange}
                 r1csHashFamily={r1csHashFamily}
-                onR1csHashFamilyChange={setR1csHashFamily}
+                onR1csHashFamilyChange={handleR1csHashFamilyChange}
                 r1csBitWidth={r1csBitWidth}
-                onR1csBitWidthChange={setR1csBitWidth}
+                onR1csBitWidthChange={handleR1csBitWidthChange}
                 r1csReport={r1csReport}
                 dvpFaultMode={dvpFaultMode}
-                onDvpFaultModeChange={setDvpFaultMode}
+                onDvpFaultModeChange={handleDvpFaultModeChange}
                 redemptionShockPercent={redemptionShockPercent}
-                onRedemptionShockChange={setRedemptionShockPercent}
+                onRedemptionShockChange={handleRedemptionShockChange}
                 marketHaircutPercent={marketHaircutPercent}
-                onMarketHaircutChange={setMarketHaircutPercent}
+                onMarketHaircutChange={handleMarketHaircutChange}
                 tamperEpochNumber={tamperEpochNumber}
-                onTamperEpochChange={setTamperEpochNumber}
+                onTamperEpochChange={handleTamperEpochChange}
                 locale={locale}
                 t={t}
               />

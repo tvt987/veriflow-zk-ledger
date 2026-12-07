@@ -566,6 +566,127 @@ select {
   pointer-events: none;
 }
 
+/* Wave 19G: Guided Tour & Procedural Audio Toolbar Pills + Tour Waypoint Strip (0 backdrop-filter) */
+.vault-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.tour-pill-btn.active {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #ffffff;
+}
+
+.sound-pill-btn.active {
+  border-color: #0284c7;
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+}
+
+.app-shell[data-theme="daylight"] .sound-pill-btn.active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.zk-tour-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--hud-surface);
+  border: 1px solid var(--forest-border);
+  padding: 5px 9px;
+  pointer-events: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.zk-tour-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.zk-tour-badge {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border: 1px solid var(--forest-border);
+  background: var(--forest-tint);
+  color: var(--forest-bright);
+  flex-shrink: 0;
+}
+
+.app-shell[data-theme="daylight"] .zk-tour-badge {
+  color: var(--forest);
+}
+
+.zk-tour-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: 0.02em;
+}
+
+.zk-tour-sub {
+  font-size: 9.5px;
+  color: var(--ink-secondary);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.zk-tour-stops {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.zk-tour-stop-btn,
+.zk-tour-exit-btn {
+  padding: 3px 7px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subpanel);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.zk-tour-stop-btn:hover {
+  border-color: var(--forest-border);
+  color: var(--ink-primary);
+}
+
+.zk-tour-stop-btn.is-active {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #ffffff;
+}
+
+.zk-tour-exit-btn {
+  border-color: var(--brass-border);
+  background: var(--brass-tint);
+  color: var(--brass);
+}
+
+.zk-tour-exit-btn:hover {
+  background: var(--brass);
+  color: #0b1120;
+}
+
 /* Wave 18 ZK Audit Living Proof Bar */
 .zk-living-proof-bar {
   display: flex;
@@ -1612,6 +1733,21 @@ select {
     padding: 6px;
     background: var(--bg-recessed);
     border-top: 1px solid var(--border-hairline);
+  }
+  .zk-tour-strip {
+    padding: 5px 6px;
+    gap: 5px;
+  }
+  .zk-tour-copy {
+    flex-basis: 100%;
+    gap: 5px;
+  }
+  .zk-tour-sub {
+    display: none;
+  }
+  .zk-tour-stops {
+    width: 100%;
+    justify-content: space-between;
   }
   .zk-living-proof-bar {
     padding: 6px;

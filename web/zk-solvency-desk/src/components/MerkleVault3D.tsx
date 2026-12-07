@@ -36,6 +36,18 @@ import {
   selectZkActivityPhase,
   toggleZkActivityAutoCycle,
 } from "../engines/zkActivityDirector";
+import { ZkVaultAudioFoley } from "../engines/zkAudioFoley";
+import {
+  ZK_GUIDED_TOUR_STOPS,
+  ZkGuidedTourState,
+  advanceZkGuidedTour,
+  cancelZkGuidedTour,
+  createIdleZkGuidedTourState,
+  evaluateZkGuidedTourPose,
+  getZkGuidedTourStop,
+  jumpToZkGuidedTourStop,
+  startZkGuidedTour,
+} from "../engines/zkGuidedTour";
 import { createLivingZkAuditorActors } from "../graphics/livingZkAuditorActors";
 import {
   collectAndPublishStageMetrics,
@@ -79,6 +91,7 @@ export interface MerkleVault3DProps {
   cameraResetSeq?: number;
   onResetCamera?: () => void;
   locale?: Locale;
+  docsOpen?: boolean;
 }
 
 interface NodePosition3D {
@@ -152,6 +165,9 @@ interface StageImperativeHandles {
   adjustZoom: (delta: number) => number;
   resetOrbit: () => number;
   renderImmediate: () => void;
+  toggleGuidedTour: () => boolean;
+  jumpToTourStop: (stopIdx: 0 | 1 | 2 | 3) => void;
+  cancelGuidedTour: () => void;
 }
 
 export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
@@ -174,6 +190,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   cameraResetSeq = 0,
   onResetCamera,
   locale = "en",
+  docsOpen = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
@@ -188,6 +205,18 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
   );
   const [activePhase, setActivePhase] = useState<ZkActivityPhaseId>("witness_seal");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+
+  // Wave 19G: Opt-In Procedural Web Audio Foley (muted by default, 0 AudioContext until click)
+  const audioFoleyRef = useRef<ZkVaultAudioFoley | null>(null);
+  if (audioFoleyRef.current === null) {
+    audioFoleyRef.current = new ZkVaultAudioFoley();
+  }
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+
+  // Wave 19G: 4-Stop Guided Cinematic Camera Tour
+  const tourStateRef = useRef<ZkGuidedTourState>(createIdleZkGuidedTourState());
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<0 | 1 | 2 | 3>(0);
 
   const pathNodeSet = useMemo(
     () => new Set(collectPathNodeIds(proof.leafIndex, tree.depth)),
@@ -299,12 +328,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
-    renderer.shadowMap.type =
-      tierProfile.tier === "balanced-swiftshader"
-        ? THREE.PCFShadowMap
-        : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = tierProfile.shadowMapType;
     renderer.shadowMap.autoUpdate = tierProfile.tier === "high-gpu";
     renderer.shadowMap.needsUpdate = true;
 
@@ -351,9 +375,9 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     rimLight.position.set(-11, 8.5, -9.5);
     scene.add(rimLight);
 
-    // Pre-baked PMREM IBL + 19 DataTextures (20 unique PBR textures total)
+    // Lazy-baked PMREM IBL + 19 DataTextures (20 unique PBR textures total; 128px on SW, 256px on GPU)
     const pmremRig = new ZkStagePmremController(renderer);
-    const pbrLib = createZkStagePbrLibrary();
+    const pbrLib = createZkStagePbrLibrary(tierProfile.pbrTextureSize);
 
     const disposableGeos: THREE.BufferGeometry[] = [];
     const disposableMats: THREE.Material[] = [];
@@ -1021,16 +1045,31 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       return null;
     };
 
+    const cancelTourInternal = () => {
+      if (!tourStateRef.current.active) return;
+      tourStateRef.current = cancelZkGuidedTour(tourStateRef.current);
+      setTourActive(false);
+    };
+
+    let dragOriginX = 0;
+    let dragOriginY = 0;
+
     const onPointerDown = (ev: PointerEvent) => {
       isDragging = true;
       downX = ev.clientX;
       downY = ev.clientY;
+      dragOriginX = ev.clientX;
+      dragOriginY = ev.clientY;
     };
 
     const onPointerMove = (ev: PointerEvent) => {
       if (isDragging) {
         const dx = ev.clientX - downX;
         const dy = ev.clientY - downY;
+        const totalDrag = Math.hypot(ev.clientX - dragOriginX, ev.clientY - dragOriginY);
+        if (totalDrag > 3 && tourStateRef.current.active) {
+          cancelTourInternal();
+        }
         userYaw -= dx * 0.0068;
         userPitch = Math.max(-0.42, Math.min(0.42, userPitch + dy * 0.005));
         downX = ev.clientX;
@@ -1060,13 +1099,14 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
     const onPointerUp = (ev: PointerEvent) => {
       if (!isDragging) return;
-      const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+      const dist = Math.hypot(ev.clientX - dragOriginX, ev.clientY - dragOriginY);
       isDragging = false;
       if (dist < 6) {
         const hitIdx = pickLeafIndex(ev.clientX, ev.clientY);
         if (hitIdx !== null) {
           const acct = latestPropsRef.current.tree.accounts[hitIdx];
           if (acct) {
+            audioFoleyRef.current?.playMerkleTick(hitIdx);
             latestPropsRef.current.onSelectUser(acct.userId);
           }
         }
@@ -1079,6 +1119,9 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         return;
       }
       ev.preventDefault();
+      if (tourStateRef.current.active) {
+        cancelTourInternal();
+      }
       const step = ev.deltaY > 0 ? 0.08 : -0.08;
       zoomFactor = Math.max(0.62, Math.min(1.48, zoomFactor + step));
       setZoomPct(Math.round((1 / zoomFactor) * 100));
@@ -1150,28 +1193,53 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     };
 
     const renderSingleStep = (nowMs: number) => {
+      const rawDt = lastTickMs > 0 ? Math.max(0, (nowMs - lastTickMs) / 1000) : 0.016;
       const dt = lastTickMs > 0 ? clampFrameDelta(nowMs, lastTickMs, 0.05) : 0.016;
       lastTickMs = nowMs;
       lastRenderSubmitMs = nowMs;
       simElapsed += dt;
 
       const st = latestPropsRef.current;
-      const preset = CAMERA_PRESETS[st.cameraMode];
-      const baseAngle =
-        st.cameraMode === "PROOF_PATH"
-          ? activeLeafAzimuth + preset.yawBias
-          : preset.yawBias + Math.sin(simElapsed * 0.2) * 0.16;
-      const yaw = baseAngle + userYaw;
-      const effRadius = preset.radius * zoomFactor;
-      const effY = Math.max(1.8, (preset.y + userPitch * 5.2) * (0.85 + 0.15 * zoomFactor));
 
-      desiredCamPos.set(Math.sin(yaw) * effRadius, effY, Math.cos(yaw) * effRadius);
-      desiredLook.set(0, preset.lookY, 0);
+      // Wave 19G: 4-Stop Guided Cinematic Camera Tour (zero-allocation C2 smoothstep)
+      if (tourStateRef.current.active) {
+        const tourStep = advanceZkGuidedTour(tourStateRef.current, rawDt, st.isPaused);
+        tourStateRef.current = tourStep.state;
+        if (tourStep.stopChanged) {
+          setTourStopIndex(tourStep.activeStop.index);
+          audioFoleyRef.current?.playTourStopCue(tourStep.activeStop.index);
+          if (directorStateRef.current.autoCycle && !st.isBreach) {
+            const synced = selectZkActivityPhase(
+              directorStateRef.current,
+              tourStep.activeStop.recommendedPhase,
+              false
+            );
+            directorStateRef.current = synced;
+            setActivePhase(synced.activePhase);
+          }
+        }
+        evaluateZkGuidedTourPose(tourStep.state, desiredCamPos, desiredLook);
+        camera.position.copy(desiredCamPos);
+        targetLook.copy(desiredLook);
+        camera.lookAt(targetLook);
+      } else {
+        const preset = CAMERA_PRESETS[st.cameraMode];
+        const baseAngle =
+          st.cameraMode === "PROOF_PATH"
+            ? activeLeafAzimuth + preset.yawBias
+            : preset.yawBias + Math.sin(simElapsed * 0.2) * 0.16;
+        const yaw = baseAngle + userYaw;
+        const effRadius = preset.radius * zoomFactor;
+        const effY = Math.max(1.8, (preset.y + userPitch * 5.2) * (0.85 + 0.15 * zoomFactor));
 
-      const camAlpha = renderedFrames === 0 ? 1.0 : Math.max(0.08, expDampAlpha(6.5, dt));
-      camera.position.lerp(desiredCamPos, camAlpha);
-      targetLook.lerp(desiredLook, camAlpha);
-      camera.lookAt(targetLook);
+        desiredCamPos.set(Math.sin(yaw) * effRadius, effY, Math.cos(yaw) * effRadius);
+        desiredLook.set(0, preset.lookY, 0);
+
+        const camAlpha = renderedFrames === 0 ? 1.0 : Math.max(0.08, expDampAlpha(6.5, dt));
+        camera.position.lerp(desiredCamPos, camAlpha);
+        targetLook.lerp(desiredLook, camAlpha);
+        camera.lookAt(targetLook);
+      }
 
       // Measure ONLY actual CPU scene + WebGL render work (Rule 3 + Rule 14)
       perfGuard.beginFrame();
@@ -1214,6 +1282,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       directorStateRef.current = nextDirState;
       if (nextDirState.activePhase !== prevDirState.activePhase) {
         setActivePhase(nextDirState.activePhase);
+        audioFoleyRef.current?.onPhaseTransition(nextDirState.activePhase, st.isBreach);
       }
       const choreoFrame = computeZkChoreographyFrame(nextDirState, st.isBreach);
       livingActors.update(simElapsed, dt, choreoFrame, cachedLeafPosMap, cachedRootPos);
@@ -1223,6 +1292,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
       if (gl2 && pendingFence === null) {
         pendingFence = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
         pendingFenceIssuedMs = nowMs;
       }
 
@@ -1297,6 +1367,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
 
     const onVisibilityChange = () => {
       isTabVisible = !document.hidden;
+      audioFoleyRef.current?.setSilenceReason("hidden", document.hidden);
       if (isTabVisible) {
         scheduleNext();
       } else {
@@ -1308,6 +1379,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     const onExternalBgPause = (ev: Event) => {
       const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
       isBgExternalPaused = Boolean(detail?.paused);
+      audioFoleyRef.current?.setSilenceReason("bg_pause", isBgExternalPaused);
       if (isBgExternalPaused) {
         stopLoop();
       } else {
@@ -1344,6 +1416,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
       },
       setPaused: (paused: boolean) => {
         perfGuard.setPaused(paused);
+        audioFoleyRef.current?.setSilenceReason("scene_pause", paused);
         if (paused) {
           stopLoop();
           renderer.render(scene, camera);
@@ -1353,6 +1426,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         publishTelemetryIfReady();
       },
       adjustZoom: (delta: number) => {
+        cancelTourInternal();
         zoomFactor = Math.max(0.62, Math.min(1.48, zoomFactor + delta));
         const pct = Math.round((1 / zoomFactor) * 100);
         if (!shouldAnimate()) {
@@ -1361,6 +1435,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         return pct;
       },
       resetOrbit: () => {
+        cancelTourInternal();
         userYaw = 0;
         userPitch = 0;
         zoomFactor = 1.0;
@@ -1376,6 +1451,67 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         );
         livingActors.update(simElapsed, 0.016, choreoFrame, cachedLeafPosMap, cachedRootPos);
         renderer.render(scene, camera);
+      },
+      toggleGuidedTour: () => {
+        if (tourStateRef.current.active) {
+          cancelTourInternal();
+          return false;
+        }
+        const nextTour = startZkGuidedTour(camera.position, targetLook, 0);
+        tourStateRef.current = nextTour;
+        setTourActive(true);
+        setTourStopIndex(0);
+        const stop0 = getZkGuidedTourStop(0);
+        audioFoleyRef.current?.playTourStopCue(0);
+        if (directorStateRef.current.autoCycle && !latestPropsRef.current.isBreach) {
+          const synced = selectZkActivityPhase(
+            directorStateRef.current,
+            stop0.recommendedPhase,
+            false
+          );
+          directorStateRef.current = synced;
+          setActivePhase(synced.activePhase);
+        }
+        if (!shouldAnimate()) {
+          evaluateZkGuidedTourPose(nextTour, desiredCamPos, desiredLook);
+          camera.position.copy(desiredCamPos);
+          targetLook.copy(desiredLook);
+          camera.lookAt(targetLook);
+          renderer.render(scene, camera);
+        }
+        return true;
+      },
+      jumpToTourStop: (stopIdx: 0 | 1 | 2 | 3) => {
+        const nextTour = jumpToZkGuidedTourStop(
+          tourStateRef.current,
+          camera.position,
+          targetLook,
+          stopIdx
+        );
+        tourStateRef.current = nextTour;
+        setTourActive(true);
+        setTourStopIndex(stopIdx);
+        const stop = getZkGuidedTourStop(stopIdx);
+        audioFoleyRef.current?.playTourStopCue(stopIdx);
+        if (directorStateRef.current.autoCycle && !latestPropsRef.current.isBreach) {
+          const synced = selectZkActivityPhase(
+            directorStateRef.current,
+            stop.recommendedPhase,
+            false
+          );
+          directorStateRef.current = synced;
+          setActivePhase(synced.activePhase);
+        }
+        if (!shouldAnimate()) {
+          evaluateZkGuidedTourPose(nextTour, desiredCamPos, desiredLook);
+          camera.position.copy(desiredCamPos);
+          targetLook.copy(desiredLook);
+          camera.lookAt(targetLook);
+          renderer.render(scene, camera);
+        }
+      },
+      cancelGuidedTour: () => {
+        cancelTourInternal();
       },
     };
 
@@ -1418,6 +1554,29 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     };
   }, [webglOk]);
 
+  // Dispose procedural Web Audio foley cleanly on component unmount
+  useEffect(() => {
+    return () => {
+      audioFoleyRef.current?.dispose();
+    };
+  }, []);
+
+  // Immediately silence Web Audio foley whenever Docs Drawer opens
+  useEffect(() => {
+    audioFoleyRef.current?.setSilenceReason("docs", Boolean(docsOpen));
+  }, [docsOpen]);
+
+  // Trigger restrained alert cue if live cryptographic fraud breach activates while sound is ON
+  const prevBreachRef = useRef<boolean>(isBreach);
+  useEffect(() => {
+    if (isBreach && !prevBreachRef.current) {
+      audioFoleyRef.current?.playTamperAlert();
+    } else if (!isBreach && prevBreachRef.current) {
+      audioFoleyRef.current?.playSolvencyVerifiedChord();
+    }
+    prevBreachRef.current = isBreach;
+  }, [isBreach]);
+
   // Sync declarative React state changes into the persistent WebGL2 scene (0 canvas unmounts!)
   useEffect(() => {
     stageRef.current?.syncScene();
@@ -1449,11 +1608,32 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     }
   };
 
+  const handleToggleSound = () => {
+    const foley = audioFoleyRef.current;
+    if (!foley) return;
+    const nextOn = foley.toggle();
+    setSoundEnabled(nextOn);
+  };
+
+  const handleToggleTour = () => {
+    stageRef.current?.toggleGuidedTour();
+  };
+
+  const handleJumpTourStop = (stopIdx: 0 | 1 | 2 | 3) => {
+    stageRef.current?.jumpToTourStop(stopIdx);
+  };
+
+  const handleCameraModeSelect = (mode: VaultCameraMode) => {
+    stageRef.current?.cancelGuidedTour();
+    onCameraModeChange(mode);
+  };
+
   const handleSelectActivityPhase = (phaseId: ZkActivityPhaseId) => {
     const next = selectZkActivityPhase(directorStateRef.current, phaseId, true);
     directorStateRef.current = next;
     setActivePhase(next.activePhase);
     setAutoCycle(next.autoCycle);
+    audioFoleyRef.current?.onPhaseTransition(next.activePhase, isBreach);
     stageRef.current?.renderImmediate();
   };
 
@@ -1462,6 +1642,8 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     directorStateRef.current = next;
     setAutoCycle(next.autoCycle);
   };
+
+  const activeTourStop = getZkGuidedTourStop(tourStopIndex);
 
   const effectiveDisplayPhase: ZkActivityPhaseId = isBreach ? "tamper_trap" : activePhase;
   const activePhaseMeta = getZkActivityPhaseMeta(effectiveDisplayPhase);
@@ -1580,13 +1762,89 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
                 : "LIGHT MODE: ON"}
             </button>
 
+            <button
+              type="button"
+              className={`btn btn-sm vault-pill-btn tour-pill-btn ${tourActive ? "active" : ""}`}
+              aria-pressed={tourActive}
+              onClick={handleToggleTour}
+              data-testid="toggle-guided-tour-btn"
+              title={
+                locale === "vi"
+                  ? "Chuyến tham quan camera 4 điểm dừng (tự dừng khi kéo/cuộn)"
+                  : "4-Stop Guided Cinematic Camera Tour (cancels on drag/wheel)"
+              }
+            >
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.25" />
+                <path
+                  d="M4.6 4.4L8.4 6L4.6 7.6V4.4Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>
+                {tourActive
+                  ? locale === "vi"
+                    ? `Tham Quan ${tourStopIndex + 1}/4`
+                    : `Tour ${tourStopIndex + 1}/4`
+                  : locale === "vi"
+                  ? "Tham Quan"
+                  : "Tour"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn btn-sm vault-pill-btn sound-pill-btn ${soundEnabled ? "active" : ""}`}
+              aria-pressed={soundEnabled}
+              onClick={handleToggleSound}
+              data-testid="toggle-audio-foley-btn"
+              title={
+                locale === "vi"
+                  ? "Âm thanh Web Audio tổng hợp hầm mật mã ZK (tắt mặc định)"
+                  : "Procedural Web Audio ZK Vault Foley (muted by default)"
+              }
+            >
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M2 4.5H4.2L6.8 2.4V9.6L4.2 7.5H2V4.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                {soundEnabled ? (
+                  <path
+                    d="M8.4 4.1C9.1 4.8 9.1 7.2 8.4 7.9M9.8 2.8C11.1 4.2 11.1 7.8 9.8 9.2"
+                    stroke="currentColor"
+                    strokeWidth="1.15"
+                    strokeLinecap="round"
+                  />
+                ) : (
+                  <path
+                    d="M8.3 4.3L10.7 7.7M10.7 4.3L8.3 7.7"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+              <span>
+                {soundEnabled
+                  ? locale === "vi"
+                    ? "Âm Thanh: BẬT"
+                    : "Sound: ON"
+                  : locale === "vi"
+                  ? "Âm Thanh: TẮT"
+                  : "Sound: OFF"}
+              </span>
+            </button>
+
             {(["SOLVENCY", "PROOF_PATH", "DVP_ESCROW", "CUTAWAY"] as VaultCameraMode[]).map(
               (mode) => (
                 <button
                   key={mode}
                   type="button"
-                  className={`btn btn-sm ${cameraMode === mode ? "active" : ""}`}
-                  onClick={() => onCameraModeChange(mode)}
+                  className={`btn btn-sm ${!tourActive && cameraMode === mode ? "active" : ""}`}
+                  onClick={() => handleCameraModeSelect(mode)}
                   data-testid={`cam-mode-${mode.toLowerCase()}`}
                 >
                   {modeLabels[mode]}
@@ -1604,8 +1862,52 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         </div>
       )}
 
-      {/* Bottom HUD Bar: ZK Audit Living Proof Bar + Legend + Explicit +/- Zoom & Play/Reset Controls */}
+      {/* Bottom HUD Bar: Optional Guided Tour Strip + ZK Audit Living Proof Bar + Legend + Controls */}
       <div className="vault-overlay-bottom">
+        {tourActive && (
+          <div
+            className="zk-tour-strip mono"
+            role="status"
+            aria-live="polite"
+            data-testid="guided-tour-banner"
+          >
+            <div className="zk-tour-copy">
+              <span className="zk-tour-badge">
+                {locale === "vi" ? "THAM QUAN 3D" : "GUIDED TOUR"} · {activeTourStop.code}/04
+              </span>
+              <span className="zk-tour-title">
+                {locale === "vi" ? activeTourStop.viTitle : activeTourStop.enTitle}
+              </span>
+              <span className="zk-tour-sub">
+                {locale === "vi" ? activeTourStop.viSubtitle : activeTourStop.enSubtitle}
+              </span>
+            </div>
+
+            <div className="zk-tour-stops" role="group" aria-label="Guided Tour Waypoints">
+              {ZK_GUIDED_TOUR_STOPS.map((stop) => (
+                <button
+                  key={stop.id}
+                  type="button"
+                  className={`zk-tour-stop-btn ${tourStopIndex === stop.index ? "is-active" : ""}`}
+                  aria-pressed={tourStopIndex === stop.index}
+                  onClick={() => handleJumpTourStop(stop.index)}
+                  title={locale === "vi" ? stop.viTitle : stop.enTitle}
+                  data-testid={`tour-stop-${stop.code}`}
+                >
+                  {stop.code}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="zk-tour-exit-btn"
+                onClick={() => stageRef.current?.cancelGuidedTour()}
+                aria-label={locale === "vi" ? "Thoát tham quan" : "Exit guided tour"}
+              >
+                {locale === "vi" ? "THOÁT" : "EXIT"}
+              </button>
+            </div>
+          </div>
+        )}
         <div
           className="zk-living-proof-bar mono"
           role="region"

@@ -1,7 +1,7 @@
 import type { ZkActivityPhaseId } from "./zkActivityDirector";
 
 export type ZkTourStopId =
-  | "auditor_desk"
+  | "verifier_arm_console"
   | "poseidon_pyramid"
   | "groth16_lens"
   | "vault_overview";
@@ -31,23 +31,23 @@ export interface ZkGuidedTourStop {
 
 export const ZK_GUIDED_TOUR_STOPS: readonly ZkGuidedTourStop[] = [
   {
-    id: "auditor_desk",
+    id: "verifier_arm_console",
     index: 0,
     code: "01",
-    enTitle: "01 ZK Cryptography Auditor & Proof Desk",
-    viTitle: "01 Kiểm Toán Viên ZK & Bàn Xác Minh",
+    enTitle: "01 Groth16 Optical Verifier Arm & Proof Console",
+    viTitle: "01 Cánh Tay Quang Học Groth16 & Bàn Điều Khiển",
     enSubtitle:
-      "Sculpted Zurich auditor raising verification key beside illuminated Groth16 proof desk",
+      "Swiss horological brass-and-obsidian optical lens arm, rotating Merkle-Seal press & live Groth16 proof console",
     viSubtitle:
-      "Kiểm toán viên mật mã Zurich nâng khóa xác minh bên bàn điều khiển Groth16 phát sáng",
-    recommendedPhase: "witness_seal",
+      "Cánh tay thấu kính đồng-obsidian Thụy Sĩ, máy dập dấu Merkle quay & bàn xác minh Groth16",
+    recommendedPhase: "snark_prove",
     pose: {
-      targetX: 4.15,
-      targetY: 1.82,
-      targetZ: 0.35,
-      yaw: 0.58,
-      elevation: 0.21,
-      radius: 6.45,
+      targetX: 4.08,
+      targetY: 2.02,
+      targetZ: 0.16,
+      yaw: 0.65,
+      elevation: 0.24,
+      radius: 7.45,
     },
     glideSec: 1.15,
     dwellSec: 5.6,
@@ -56,13 +56,13 @@ export const ZK_GUIDED_TOUR_STOPS: readonly ZkGuidedTourStop[] = [
     id: "poseidon_pyramid",
     index: 1,
     code: "02",
-    enTitle: "02 Poseidon Merkle-Sum Pyramid Core",
-    viTitle: "02 Lõi Tháp Bậc Merkle-Sum Poseidon",
+    enTitle: "02 Poseidon Merkle-Sum Core & Prover Drones",
+    viTitle: "02 Lõi Merkle-Sum Poseidon & Cặp Drone Chứng Minh",
     enSubtitle:
-      "16 brushed-platinum institutional pedestals, opaque witness capsule & emerald crystal ziggurat",
+      "16 brushed-platinum pedestals, opaque witness capsule & dual faceted quad-ring prover drones blinding Pedersen leaves",
     viSubtitle:
-      "16 bệ định chế bạch kim, khoang chứng cứ mù & tháp tinh thể ngọc lục bảo 5 tầng",
-    recommendedPhase: "snark_prove",
+      "16 bệ bạch kim định chế, khoang chứng cứ mù & cặp drone tinh thể 4 vòng chiếu tia làm mù lá Pedersen",
+    recommendedPhase: "witness_seal",
     pose: {
       targetX: -0.35,
       targetY: 2.15,
@@ -78,12 +78,12 @@ export const ZK_GUIDED_TOUR_STOPS: readonly ZkGuidedTourStop[] = [
     id: "groth16_lens",
     index: 2,
     code: "03",
-    enTitle: "03 Groth16 Verifier Lens & Inclusion Path",
-    viTitle: "03 Thấu Kính Groth16 & Đường Dẫn O(log N)",
+    enTitle: "03 Groth16 Pairing Rings & Inclusion Path",
+    viTitle: "03 Vòng Ghép Cặp Groth16 & Đường Dẫn O(log N)",
     enSubtitle:
-      "192-byte Groth16 toroidal pairing rings, climbing O(log N) hash pulses & solvency crown",
+      "192-byte Groth16 toroidal pairing rings, emerald optical lock beam, climbing O(log N) hash pulses & solvency crown",
     viSubtitle:
-      "Vòng ghép cặp Groth16 192 byte, xung băm O(log N) leo đỉnh & vương miện thanh toán",
+      "Vòng ghép cặp Groth16 192 byte, tia quang học khóa nhánh O(log N) & vương miện thanh toán",
     recommendedPhase: "snark_prove",
     pose: {
       targetX: 0.0,
@@ -103,9 +103,9 @@ export const ZK_GUIDED_TOUR_STOPS: readonly ZkGuidedTourStop[] = [
     enTitle: "04 Full ZK Solvency Vault Overview",
     viTitle: "04 Toàn Cảnh Hầm Mật Mã Thanh Toán ZK",
     enSubtitle:
-      "Complete subterranean Zurich bullion chamber with auditor, witness capsule, DvP beams & crown",
+      "Complete subterranean Zurich bullion chamber with Groth16 optical verifier arm, dual prover drones, witness capsule & crown",
     viSubtitle:
-      "Toàn cảnh hầm mật mã Zurich với kiểm toán viên, khoang chứng cứ, tia DvP & vương miện",
+      "Toàn cảnh hầm mật mã Zurich với cánh tay quang học Groth16, cặp drone chứng minh, khoang chứng cứ & vương miện",
     recommendedPhase: "solvency_ok",
     pose: {
       targetX: 0.35,
@@ -204,7 +204,8 @@ export function createIdleZkGuidedTourState(): ZkGuidedTourState {
 }
 
 export function getZkGuidedTourStop(stopIndex: number): ZkGuidedTourStop {
-  const idx = ((Math.trunc(stopIndex) % ZK_GUIDED_TOUR_STOPS.length) + ZK_GUIDED_TOUR_STOPS.length) %
+  const idx =
+    ((Math.trunc(stopIndex) % ZK_GUIDED_TOUR_STOPS.length) + ZK_GUIDED_TOUR_STOPS.length) %
     ZK_GUIDED_TOUR_STOPS.length;
   return ZK_GUIDED_TOUR_STOPS[idx];
 }

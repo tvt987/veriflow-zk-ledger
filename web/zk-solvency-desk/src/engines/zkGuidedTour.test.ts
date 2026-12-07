@@ -17,10 +17,14 @@ import {
 const FORBIDDEN_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
 describe("Wave 19G — zkGuidedTour (4-Stop Guided Cinematic Camera Tour)", () => {
-  it("defines 4 bespoke bilingual stops with zero UI emojis and valid positive radii", () => {
+  it("defines 4 bespoke bilingual stops framing non-human vault machinery with zero UI emojis", () => {
     expect(ZK_GUIDED_TOUR_STOPS).toHaveLength(4);
     expect(ZK_GUIDED_TOUR_STOPS.map((s) => s.code)).toEqual(["01", "02", "03", "04"]);
+    expect(ZK_GUIDED_TOUR_STOPS[0].id).toBe("verifier_arm_console");
+    expect(ZK_GUIDED_TOUR_STOPS[0].enTitle).toContain("Groth16 Optical Verifier Arm");
+    expect(ZK_GUIDED_TOUR_STOPS[0].viTitle).toContain("Cánh Tay Quang Học Groth16");
 
+    const humanAuditorRe = /\bauditor\b|kiểm toán viên/i;
     for (const stop of ZK_GUIDED_TOUR_STOPS) {
       expect(stop.enTitle.length).toBeGreaterThan(8);
       expect(stop.viTitle.length).toBeGreaterThan(8);
@@ -28,6 +32,10 @@ describe("Wave 19G — zkGuidedTour (4-Stop Guided Cinematic Camera Tour)", () =
       expect(FORBIDDEN_EMOJI_RE.test(stop.viTitle)).toBe(false);
       expect(FORBIDDEN_EMOJI_RE.test(stop.enSubtitle)).toBe(false);
       expect(FORBIDDEN_EMOJI_RE.test(stop.viSubtitle)).toBe(false);
+      expect(humanAuditorRe.test(stop.enTitle)).toBe(false);
+      expect(humanAuditorRe.test(stop.viTitle)).toBe(false);
+      expect(humanAuditorRe.test(stop.enSubtitle)).toBe(false);
+      expect(humanAuditorRe.test(stop.viSubtitle)).toBe(false);
       expect(stop.pose.radius).toBeGreaterThan(3);
       expect(stop.glideSec).toBeGreaterThan(0.5);
       expect(stop.dwellSec).toBeGreaterThan(2.0);

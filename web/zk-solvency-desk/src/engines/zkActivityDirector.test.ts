@@ -11,7 +11,7 @@ import {
 } from "./zkActivityDirector";
 
 describe("zkActivityDirector", () => {
-  it("defines 4 ordered bilingual phases with zero UI emojis", () => {
+  it("defines 4 ordered bilingual phases with zero UI emojis and zero human-auditor labels", () => {
     expect(ZK_ACTIVITY_PHASES).toHaveLength(4);
     expect(ZK_ACTIVITY_PHASES.map((p) => p.id)).toEqual([
       "witness_seal",
@@ -21,6 +21,7 @@ describe("zkActivityDirector", () => {
     ]);
 
     const emojiPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    const humanAuditorPattern = /\bauditor\b|kiểm toán viên/i;
     for (const phase of ZK_ACTIVITY_PHASES) {
       expect(phase.enLabel.length).toBeGreaterThan(3);
       expect(phase.viLabel.length).toBeGreaterThan(3);
@@ -28,6 +29,8 @@ describe("zkActivityDirector", () => {
       expect(emojiPattern.test(phase.viLabel)).toBe(false);
       expect(emojiPattern.test(phase.enCaption)).toBe(false);
       expect(emojiPattern.test(phase.viCaption)).toBe(false);
+      expect(humanAuditorPattern.test(phase.enCaption)).toBe(false);
+      expect(humanAuditorPattern.test(phase.viCaption)).toBe(false);
     }
   });
 
@@ -95,19 +98,24 @@ describe("zkActivityDirector", () => {
     expect(state.cycleCount).toBe(0);
   });
 
-  it("computes phase-dominant bounded choreography intensities and honors breachOverride", () => {
+  it("computes phase-dominant optical verifier arm, Merkle-Seal press, and prover drone telemetry", () => {
     const f1 = computeZkChoreographyFrame(
       createZkActivityDirectorState("witness_seal", false)
     );
     expect(f1.witnessFlowIntensity).toBeGreaterThan(0.7);
+    expect(f1.droneBlindingIntensity).toBeGreaterThan(0.8);
+    expect(f1.opticalBeamIntensity).toBeGreaterThan(0.6);
     expect(f1.tamperAlertIntensity).toBe(0);
+    expect(f1.tamperArcIntensity).toBe(0);
     expect(f1.consoleModeCode).toBe(0);
-    expect(f1.droneMode).toBe("orbit_capsule");
+    expect(f1.droneMode).toBe("blind_leaves");
 
     const f2 = computeZkChoreographyFrame(
       createZkActivityDirectorState("snark_prove", false)
     );
     expect(f2.snarkBeamIntensity).toBeGreaterThan(0.8);
+    expect(f2.opticalBeamIntensity).toBeGreaterThan(0.9);
+    expect(f2.sealPressRingSpeed).toBeGreaterThan(2.0);
     expect(f2.consoleModeCode).toBe(1);
     expect(f2.droneMode).toBe("trace_snark");
 
@@ -115,24 +123,30 @@ describe("zkActivityDirector", () => {
       createZkActivityDirectorState("tamper_trap", false)
     );
     expect(f3.tamperAlertIntensity).toBeGreaterThan(0.8);
+    expect(f3.tamperArcIntensity).toBeGreaterThan(0.8);
+    expect(f3.sealPressRingSpeed).toBeLessThan(0);
     expect(f3.solvencyCrownIntensity).toBe(0);
     expect(f3.consoleModeCode).toBe(2);
-    expect(f3.droneMode).toBe("lock_tamper");
+    expect(f3.droneMode).toBe("intercept_tamper");
 
     const f4 = computeZkChoreographyFrame(
       createZkActivityDirectorState("solvency_ok", false)
     );
     expect(f4.solvencyCrownIntensity).toBeGreaterThan(0.8);
+    expect(f4.verifierArmPathT).toBe(1.0);
+    expect(f4.sealStampDepth).toBeGreaterThan(0.7);
     expect(f4.consoleModeCode).toBe(3);
     expect(f4.droneMode).toBe("crown_escort");
 
-    // Live cryptographic fraud breach forces Tamper Trap visualization
+    // Live cryptographic fraud breach forces Tamper Trap visualization + crimson drone arcs
     const breachFrame = computeZkChoreographyFrame(
       createZkActivityDirectorState("solvency_ok", false),
       true
     );
     expect(breachFrame.phase).toBe("tamper_trap");
     expect(breachFrame.tamperAlertIntensity).toBeGreaterThan(0.8);
+    expect(breachFrame.tamperArcIntensity).toBeGreaterThan(0.8);
+    expect(breachFrame.droneMode).toBe("intercept_tamper");
     expect(breachFrame.consoleModeCode).toBe(2);
   });
 });

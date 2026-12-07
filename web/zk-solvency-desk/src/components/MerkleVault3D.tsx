@@ -48,7 +48,7 @@ import {
   jumpToZkGuidedTourStop,
   startZkGuidedTour,
 } from "../engines/zkGuidedTour";
-import { createLivingZkAuditorActors } from "../graphics/livingZkAuditorActors";
+import { createLivingZkVaultMachinery } from "../graphics/livingZkVaultMachinery";
 import {
   collectAndPublishStageMetrics,
   createDvpEscrowBeamMaterial,
@@ -709,8 +709,8 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
     disposableGeos.push(hsmGeo);
     disposableMats.push(hsmMat);
 
-    // 9. Wave 18 Living World & Interactive Actors (ZERO PointLights)
-    const livingActors = createLivingZkAuditorActors();
+    // 9. Wave 21C Context-Authentic Non-Human Cryptographic Vault Machinery (ZERO PointLights)
+    const livingActors = createLivingZkVaultMachinery();
     scene.add(livingActors.group);
 
     // Scratch objects allocated ONCE outside rAF
@@ -1276,7 +1276,7 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         }
       }
 
-      // Advance Wave 18 Living World Activity Director & animate 3D Auditor/Console/Capsule/Crown
+      // Advance Wave 21C Activity Director & animate Groth16 Optical Verifier Arm / Prover Drones / Capsule / Crown
       const prevDirState = directorStateRef.current;
       const nextDirState = advanceZkActivityDirector(prevDirState, dt, st.isPaused);
       directorStateRef.current = nextDirState;
@@ -1285,7 +1285,23 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         audioFoleyRef.current?.onPhaseTransition(nextDirState.activePhase, st.isBreach);
       }
       const choreoFrame = computeZkChoreographyFrame(nextDirState, st.isBreach);
-      livingActors.update(simElapsed, dt, choreoFrame, cachedLeafPosMap, cachedRootPos);
+      const activeLeafId = `L0-${st.proof.leafIndex}`;
+      let tamperLeafId = "L0-14";
+      for (const cid of st.compromisedSet) {
+        if (cid.startsWith("L0-")) {
+          tamperLeafId = cid;
+          break;
+        }
+      }
+      livingActors.update(
+        simElapsed,
+        dt,
+        choreoFrame,
+        cachedLeafPosMap,
+        cachedRootPos,
+        activeLeafId,
+        tamperLeafId
+      );
 
       renderer.render(scene, camera);
       perfGuard.endFrame();
@@ -1445,11 +1461,28 @@ export const MerkleVault3D: React.FC<MerkleVault3DProps> = ({
         return 100;
       },
       renderImmediate: () => {
+        const stNow = latestPropsRef.current;
         const choreoFrame = computeZkChoreographyFrame(
           directorStateRef.current,
-          latestPropsRef.current.isBreach
+          stNow.isBreach
         );
-        livingActors.update(simElapsed, 0.016, choreoFrame, cachedLeafPosMap, cachedRootPos);
+        const activeLeafId = `L0-${stNow.proof.leafIndex}`;
+        let tamperLeafId = "L0-14";
+        for (const cid of stNow.compromisedSet) {
+          if (cid.startsWith("L0-")) {
+            tamperLeafId = cid;
+            break;
+          }
+        }
+        livingActors.update(
+          simElapsed,
+          0.016,
+          choreoFrame,
+          cachedLeafPosMap,
+          cachedRootPos,
+          activeLeafId,
+          tamperLeafId
+        );
         renderer.render(scene, camera);
       },
       toggleGuidedTour: () => {

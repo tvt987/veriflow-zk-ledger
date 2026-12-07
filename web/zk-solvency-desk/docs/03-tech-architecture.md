@@ -43,7 +43,7 @@ veriflow-zk-ledger/
 │   └── src/
 │       ├── engines/                    # sha256.ts, zkLedgerEngine.ts, epochSolvencyEngine.ts,
 │       │                               # micaReserveEngine.ts, zkActivityDirector.ts
-│       ├── graphics/                   # livingZkAuditorActors.ts (3D Auditor, Console, Capsule, Drone, Crown)
+│       ├── graphics/                   # livingZkVaultMachinery.ts (Groth16 Optical Arm, Seal Press, Dual Drones, Capsule, Crown)
 │       ├── components/                 # MerkleVault3D.tsx, zkStageShaders.ts, zkStageMaterials.ts,
 │       │                               # zkStageGeometries.ts, WorkbenchDeepSuite.tsx, ProjectDocsDrawer.tsx
 │       ├── docs/                       # markdown.d.ts, projectDocsRegistry.ts (pure MD parser)
@@ -90,9 +90,9 @@ veriflow-zk-ledger/
 - **20 Texture PBR & PMREM IBL (`zkStageMaterials.ts`)**:
   - `ZkStagePmremController` tiền nướng (pre-bake) 2 bản đồ môi trường `ObsidianLabPMREM` và `ClinicalDaylightPMREM` bằng `PMREMGenerator`.
   - 5 bộ vật liệu PBR thủ tục kích thước `256x256` với normal map tính bằng bộ lọc **Sobel** (`brushedPlatinum`, `gunmetalObsidian`, `sovereignGold`, `forgedCarbonHsm`, `ashlarStone`) kết hợp hàm `normalizeGeometryBoxUvs` triệt tiêu hoàn toàn hiện tượng kéo giãn UV.
-- **Wave 18 Living World (`zkActivityDirector.ts` + `livingZkAuditorActors.ts`)**:
+- **Wave 21C Cryptographic Vault Machinery (`zkActivityDirector.ts` + `livingZkVaultMachinery.ts`)**:
   - `zkActivityDirector.ts` là máy trạng thái bất biến thuần túy (pure functional state machine), kẹp xung đột `dt <= 0.05s`, điều phối 4 pha (`witness_seal`, `snark_prove`, `tamper_trap`, `solvency_ok`).
-  - `livingZkAuditorActors.ts` cấp phát toàn bộ scratch `Vector3` và `Quaternion` **một lần duy nhất ngoài vòng lặp animation** (zero GC allocation per frame) và chuyển đổi mượt 4 màn hình `512x320` CanvasTexture dựng sẵn.
+  - `livingZkVaultMachinery.ts` cấp phát toàn bộ scratch `Vector3` và `Quaternion` **một lần duy nhất ngoài vòng lặp animation** (zero GC allocation per frame) điều khiển cánh tay quang học Groth16, 3 vòng dập dấu Merkle quay đồng tâm, cặp 2 drone tinh thể 4 vòng và 4 màn hình `512x320` CanvasTexture dựng sẵn.
 
 ---
 

@@ -4,7 +4,7 @@ import viteConfig from "../../../vite.config";
 import appSrc from "../../App.tsx?raw";
 import vaultSrc from "../MerkleVault3D.tsx?raw";
 import matSrc from "../zkStageMaterials.ts?raw";
-import actorsSrc from "../../graphics/livingZkAuditorActors.ts?raw";
+import actorsSrc from "../../graphics/livingZkVaultMachinery.ts?raw";
 import audioSrc from "../../engines/zkAudioFoley.ts?raw";
 import tourSrc from "../../engines/zkGuidedTour.ts?raw";
 import cssSrc from "../../styles.css?raw";
@@ -121,8 +121,21 @@ describe("Wave 19G — Zero-Lag Bundle Hygiene, Shadow Clamping & React Concurre
     expect(/https?:\/\/|\.(?:mp3|wav|ogg|m4a)\b/i.test(audioSrc)).toBe(false);
 
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    for (const src of [vaultSrc, audioSrc, tourSrc, appSrc]) {
+    for (const src of [vaultSrc, actorsSrc, audioSrc, tourSrc, appSrc]) {
       expect(emojiRe.test(src)).toBe(false);
     }
+  });
+
+  it("replaces cartoon human meshes with context-authentic Groth16 Optical Verifier Arm and dual Prover Drones", () => {
+    expect(actorsSrc).toContain("lensHeadPivot");
+    expect(actorsSrc).toContain("sealRingOuter");
+    expect(actorsSrc).toContain("sealPressDie");
+    expect(actorsSrc).toContain("opticalBeamCore");
+    expect(actorsSrc).toContain("proverDroneAlpha");
+    expect(actorsSrc).toContain("proverDroneBeta");
+    expect(actorsSrc).toContain("tamperArcSegs");
+
+    const forbiddenHumanPartRe = /\b(?:cranium|hairCap|eyelids|smileArc|skinMat|auditorRoot)\b/;
+    expect(forbiddenHumanPartRe.test(actorsSrc)).toBe(false);
   });
 });

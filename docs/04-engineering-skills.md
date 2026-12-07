@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | **Kiến Trúc Giải Pháp (Solution Architecture)** | Principal / Architect | Clean Architecture `.NET 10`, Dual-Runtime Deterministic Twin (`C# === TS`), Contract-First OpenAPI 3.1, ADR Governance | `ZkLedger.Core` / `ZkLedger.Api`, `tests/golden_vectors.json`, `openapi/openapi.yaml`, `docs/ADR-001..003` |
 | **Mật Mã Ứng Dụng & Tài Chính (Applied Crypto & FinTech)** | Principal / Senior | FIPS 180-4 SHA-256, Merkle Sum Tree `O(log N)`, R1CS `A*B=C`, ISO 20022 `pacs.008`, BCBS 238 Basel III LCR, EU MiCA Art. 36 | `sha256.ts`, `zkLedgerEngine.ts`, `epochSolvencyEngine.ts`, `micaReserveEngine.ts`, `ZkLedger.Core/Crypto/*` |
-| **Đồ Họa 3D, GLSL & Hoạt Hình (3D Graphics & Shaders)** | Senior / Master | 5 Custom GLSL Shaders, Procedural Polyhedra, Sobel Normal PBR Synthesis, PMREM IBL, Articulated 3D Rigging & FSM Choreography | `zkStageShaders.ts`, `zkStageGeometries.ts`, `zkStageMaterials.ts`, `livingZkAuditorActors.ts`, `zkActivityDirector.ts` |
+| **Đồ Họa 3D, GLSL & Hoạt Hình (3D Graphics & Shaders)** | Senior / Master | 5 Custom GLSL Shaders, Procedural Polyhedra, Sobel Normal PBR Synthesis, PMREM IBL, Articulated Horological Rigging & FSM Choreography | `zkStageShaders.ts`, `zkStageGeometries.ts`, `zkStageMaterials.ts`, `livingZkVaultMachinery.ts`, `zkActivityDirector.ts` |
 | **Kỹ Thuật Hiệu Năng Trình Duyệt (Web Performance)** | Principal / Senior | Zero `PointLight`, WebGL2 `fenceSync` Pacing, SwiftShader Degradation, `InstancedMesh` Batching, Zero-GC Loops, `React.lazy` Splitting | `MerkleVault3D.tsx`, `clientPerfTelemetryGuard.ts`, `vite.config.ts`, `tvt:pause-bg-webgl` |
 | **Bảo Mật, Kiểm Thử & CI/CD (Security & Rigor)** | Principal / Senior | Strict OWASP CSP, Prototype-Pollution Defense, Constant-Time Verification, Zero-XSS JSX Parser, xUnit + Vitest + Playwright QA | `index.html`, `deterministicReplayCodec.ts`, `ProjectDocsDrawer.tsx`, `ci-and-deploy.yml`, `ZkLedger.Tests` |
 
@@ -49,9 +49,9 @@
 - **Hình Học Thủ Tục & Xử Lý Pháp Tuyến (`zkStageGeometries.ts` & `zkStageMaterials.ts`)**:
   - Tự xây dựng đa diện ngọc lục bảo 8 cạnh 48 mặt cắt phẳng (`createFacetedEmeraldCrystalGeometry`) tính pháp tuyến mặt phẳng sắc nét không nội suy cầu.
   - Tổng hợp 5 bộ PBR `DataTexture` `256x256` hoàn toàn bằng toán học nhiễu tuần hoàn và đạo hàm **Sobel 3x3** sinh normal map, kết hợp chiếu hộp tọa độ thế giới `normalizeGeometryBoxUvs` và nướng môi trường `PMREMGenerator` không cần tải tệp `.hdr` hay ảnh ngoài.
-- **Tổ Hợp Nhân Vật 3D & Điều Phối Hữu Hạn (`livingZkAuditorActors.ts` + `zkActivityDirector.ts`)**:
-  - Dựng khung phân cấp khớp nối 3D cho Kiểm toán viên (thân trên thở hữu cơ, đầu xoay theo pha, mí mắt chớp chu kỳ `4.2s`, cánh tay trái/phải có khớp khuỷu độc lập cầm chìa khóa xác minh), kết hợp lập bản đồ Morton Z-order cho 16 bệ lá Merkle (`(idx & 1) + (idx & 4)`).
-  - Tách biệt 100% logic trạng thái (`zkActivityDirector.ts`, kiểm thử được bằng Vitest không cần WebGL) khỏi tầng dựng hình Three.js (`livingZkAuditorActors.ts`).
+- **Hệ Khí Tài Cơ Khí Mật Mã 3D & Điều Phối Hữu Hạn (`livingZkVaultMachinery.ts` + `zkActivityDirector.ts`)**:
+  - Dựng khung phân cấp cơ khí khớp nối đa bậc cho Cánh tay thấu kính quang học Groth16 & Máy dập dấu Merkle quay đồng tâm (bệ quay azimuth, đối trọng đồng-obsidian, khớp hồi chuyển escapement lộ cơ, 3 vòng mã hóa quay ngược pha & thấu kính hội tụ tia ngọc lục bảo dọc nhánh `L0 -> Root`), kết hợp cặp 2 drone chứng minh tinh thể 4 vòng và lập bản đồ Morton Z-order cho 16 bệ lá Merkle (`(idx & 1) + (idx & 4)`).
+  - Tách biệt 100% logic trạng thái (`zkActivityDirector.ts`, kiểm thử được bằng Vitest không cần WebGL) khỏi tầng dựng hình Three.js (`livingZkVaultMachinery.ts`).
 
 ---
 

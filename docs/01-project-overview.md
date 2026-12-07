@@ -34,7 +34,7 @@ Institutional digital custody and wholesale financial clearing suffer from four 
 | **Đồng bộ Tuyệt đối `.NET 10` <-> `TypeScript`** | Bộ vector chuẩn `tests/golden_vectors.json` xác thực khớp từng hex SHA-256 FIPS 180-4 giữa backend `.NET 10` (`ZkLedger.Core`) và trình duyệt TypeScript (`src/engines/sha256.ts`). |
 | **Kiểm định Chuẩn Basel III LCR & EU MiCA Art. 36** | Mô phỏng áp lực thanh khoản **BCBS 238 Basel III LCR** (HQLA Level 1 / 2A / 2B, trần 40%/15%), chuỗi liên tục 12 kỳ (`#101..#112`), và quy định **EU MiCA 2023/1114 Điều 36/38/54** kèm **Auto-Rebalance** bảo toàn chính xác từng cent. |
 | **Thanh toán Nguyên tử ISO 20022 `pacs.008`** | Động cơ `Iso20022DvpEngine` & `executeAtomicDvP` thực thi hoán đổi đồng thời trái phiếu chính phủ (`CH0557778310`) và CBDC, tự động hoàn tác 100% khi thiếu tiền hoặc thiếu trái phiếu, xuất XML chuẩn `pacs.008.001.10`. |
-| **Sân khấu 3D 60 FPS & Living World Choreography** | Hầm lưu ký vàng mật mã Zurich 3D (`MerkleVault3D.tsx`) với 5 GLSL shader, 0 `PointLight`, và hệ sinh thái nhân vật kiểm toán ZK sống động (`livingZkAuditorActors.ts`) tái hiện trực quan 4 pha kiểm toán mật mã. |
+| **Sân khấu 3D 60 FPS & Living World Choreography** | Hầm lưu ký vàng mật mã Zurich 3D (`MerkleVault3D.tsx`) với 5 GLSL shader, 0 `PointLight`, và hệ khí tài mật mã tự hành (`livingZkVaultMachinery.ts`) tái hiện trực quan 4 pha kiểm toán mật mã. |
 
 ---
 
@@ -77,14 +77,14 @@ Institutional digital custody and wholesale financial clearing suffer from four 
 
 ---
 
-## 4. Hệ Sinh Thái 3D Living World / Wave 18 Living World 3D Actors
+## 4. Hệ Khí Tài Mật Mã 3D / Context-Authentic 3D Cryptographic Vault Machinery
 
-Sân khấu 3D **Subterranean Zurich Cryptographic Bullion Vault** (`MerkleVault3D.tsx` + `livingZkAuditorActors.ts` + `zkActivityDirector.ts`) đưa quy trình kiểm toán mật mã vào không gian 3D sống động với 5 nhóm nhân vật tương tác:
+Sân khấu 3D **Subterranean Zurich Cryptographic Bullion Vault** (`MerkleVault3D.tsx` + `livingZkVaultMachinery.ts` + `zkActivityDirector.ts`) đưa quy trình kiểm toán mật mã vào không gian 3D sống động với 5 cụm cơ khí mật mã tương tác:
 
-1. **Zero-Knowledge Cryptography Auditor (Kiểm Toán Viên Mật Mã 3D)**: Nhân vật điêu khắc 3D đứng trên bục bát giác `(5.56, 0.2, -0.35)` với nhịp thở tự nhiên, chớp mắt chu kỳ `4.2s`, tay trái thao tác bảng điều khiển SNARK và tay phải nâng chìa khóa xác minh phát sáng theo từng pha.
-2. **Illuminated Groth16 / PLONK Proof Console**: Bàn kiểm định `(5.14, 0.2, 0.86)` tích hợp 4 màn hình `512x320` CanvasTexture dựng sẵn chuyển trạng thái tức thì theo pha và vòng ghép cặp BN254 lơ lửng phía trên.
+1. **Articulated Groth16 Optical-Lens Verifier Arm & Rotating Brass/Emerald Merkle-Seal Press**: Cánh tay thấu kính quang học đồng-obsidian chuẩn cơ khí Thụy Sĩ đặt trên bục bát giác `(5.56, 0.2, -0.35)` với đối trọng cân bằng, khớp hồi chuyển lộ cơ và 3 vòng đồng-ngọc lục bảo quay đồng tâm hội tụ tia xác minh ngọc lục bảo dọc nhánh `L0 -> Root` và đóng triện xác thực thanh toán.
+2. **Illuminated Groth16 / PLONK Proof Console**: Bàn kiểm định `(5.14, 0.2, 0.86)` tích hợp 4 màn hình `512x320` CanvasTexture chuyển trạng thái tức thì theo pha và vòng ghép cặp BN254 lơ lửng phía trên.
 3. **Zero-Data-Leak Opaque Witness Capsule**: Buồng chứng cứ mù `(-2.3, 0.2, 4.98)` với hai vòng hồi chuyển đồng tâm phóng 4 quả cầu chứng cứ mù (Sealed Witness Orbs) theo đường parabol vào các lá Merkle (`L0-11`, `L0-14`, `L0-15`, `L0-13`).
-4. **Autonomous Hexagonal Audit Drone & Tamper-Attempt Rejection Shield**: Drone kiểm định lục giác tự hành chuyển quỹ đạo theo pha; khi phát hiện lá giả mạo `L0-14`, drone khóa mục tiêu, bật vòm chắn bát giác và quét nón laser hổ phách lệch băm trong `<2ms`.
+4. **Dual Autonomous Witness-Proof Prover Drones & Tamper-Attempt Rejection Shield**: Cặp 2 drone chứng minh tinh thể ngọc lục bảo-vàng kim 4 vòng tự hành (`Prover Drone Alpha` & `Beta`) bay quỹ đạo quanh kim tự tháp, chiếu tia làm mù nhân chứng vào các lá Pedersen và kích hoạt cặp hồ quang đánh chặn đỏ thẫm (crimson tamper-interception arcs) kẹp gọn lá giả mạo trong `<2ms` ở pha `03 Tamper Trap`.
 5. **Emerald Mathematical Solvency Crown**: Vương miện toán học ngọc lục bảo 8 tháp tinh thể trên đỉnh Gốc Chủ Quyền phát hai tia xác nhận kết nối tới Console và Witness Capsule khi chứng minh thanh toán đạt chuẩn (`0 DATA LEAKED`).
 
 ---

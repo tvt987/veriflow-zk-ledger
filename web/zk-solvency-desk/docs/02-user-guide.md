@@ -29,13 +29,13 @@
 
 ## 2. Điều Khiển Sân Khấu 3D / 3D Zurich Bullion Vault Stage Controls
 
-Sân khấu 3D (`MerkleVault3D.tsx`) dựng hình Kim tự tháp tinh thể Merkle-Sum 5 tầng (16 bệ định chế bạch kim, 31 tinh thể ngọc lục bảo, vòng xuyến Groth16 `192 B`, cặp tia escrow DvP và cụm nhân vật kiểm toán ZK sống động).
+Sân khấu 3D (`MerkleVault3D.tsx`) dựng hình Kim tự tháp tinh thể Merkle-Sum 5 tầng (16 bệ định chế bạch kim, 31 tinh thể ngọc lục bảo, vòng xuyến Groth16 `192 B`, cặp tia escrow DvP, cánh tay thấu kính quang học Groth16 kèm máy dập dấu Merkle quay và cặp 2 drone chứng minh tinh thể 4 vòng).
 
 ### Bước 1: Thanh Điều Khiển Góc Nhìn & Ánh Sáng (Top-Right HUD)
 - **Chỉ số Hiệu năng (`FPS · ms | GPU/SW`)**: Đo thời gian xử lý thực tế từng khung hình thông qua `ClientPerfTelemetryGuard` (bỏ qua 5 khung khởi động warmup đầu tiên).
 - **Chuyển Ánh Sáng (`LIGHT MODE`)**: Chuyển mượt giữa không gian hầm ngầm **Obsidian Vault** (`ObsidianLabPMREM`) và phòng kiểm toán sáng **Swiss Daylight** (`ClinicalDaylightPMREM`). Toàn bộ UI và Docs Reader cũng đổi bảng màu đồng bộ.
 - **4 Chế Độ Camera (Camera Presets)**:
-  1. `SOLVENCY PYRAMID` (`SOLVENCY`): Toàn cảnh kim tự tháp 5 tầng, Kiểm toán viên 3D, bàn Console và buồng Witness Capsule.
+  1. `SOLVENCY PYRAMID` (`SOLVENCY`): Toàn cảnh kim tự tháp 5 tầng, cánh tay quang học Groth16, cặp drone chứng minh, bàn Console và buồng Witness Capsule.
   2. `PROOF PATH` (`PROOF_PATH`): Khóa góc quay theo đường dẫn xác minh `O(log N)` 4 chặng từ lá định chế đang chọn lên Gốc Chủ Quyền.
   3. `DVP ESCROW` (`DVP_ESCROW`): Cận cảnh cặp tia quang học vàng kim ISO 20022 `pacs.008` nối giữa bên mua và bên bán.
   4. `R1CS CUTAWAY` (`CUTAWAY`): Kích hoạt mặt cắt GLSL (`SectionCutawayGLSL` + `MerkleCrystalZigguratGLSL`) cắt lớp không gian để quan sát lõi tinh thể và đường viền cắt phát sáng.
@@ -57,10 +57,10 @@ Thanh **ZK LIVING PROOF** ở đáy sân khấu 3D kết nối trực tiếp t�
 
 | Pha / Phase | Nhãn Hiển Thị (EN / VI) | Diễn Hoạt 3D Trực Tiếp Trên Sân Khấu |
 | :--- | :--- | :--- |
-| **01** | `Witness Seal` / `Niêm Phong Chứng Cứ Mù` | Buồng `Witness Capsule` phóng 4 cầu chứng cứ mù màu xanh lam theo quỹ đạo cong vào các lá Merkle (`L0-11, L0-14, L0-15, L0-13`); Drone bay quanh buồng; màn hình Console hiển thị `PEDERSEN BLINDING ACTIVE (0 DATA LEAK)`. |
-| **02** | `SNARK Prove` / `Sinh Bằng Chứng SNARK` | Kiểm toán viên nâng chìa khóa xác minh phát sáng; các tia SNARK vàng-lam cùng 8 xung bát diện leo dọc cây lên Gốc Chủ Quyền; Drone bám quỹ đạo SNARK; Console hiển thị `BN254 PAIRING PROVER: 192 B`. |
-| **03** | `Tamper Trap` / `Bắt Gọn Giả Mạo Sổ Cái` | Lá giả mạo `L0-14` phát hào quang đỏ; Drone khóa mục tiêu từ trên cao, chiếu nón laser hổ phách lệch băm bắt gian lận dưới `2ms`, kích hoạt vòm chắn bát giác và tia báo động về Console (`MERKLE MISMATCH CAUGHT <2MS`). |
-| **04** | `Solvency OK` / `Xác Minh Khả Năng Thanh Toán` | Vương miện toán học ngọc lục bảo 8 tháp tinh thể bừng sáng phía trên Gốc Chủ Quyền, chiếu hai tia xác nhận tới Console và Witness Capsule (`RESERVES >= LIABILITIES OK · 0 BYTES EXPOSED`). |
+| **01** | `Witness Seal` / `Niêm Phong Chứng Cứ Mù` | Buồng `Witness Capsule` phóng 4 cầu chứng cứ mù theo quỹ đạo cong vào các lá Merkle; cặp 2 drone chứng minh tinh thể chiếu tia làm mù nhân chứng vào các lá Pedersen; cánh tay quang học Groth16 khóa nhánh đầu vào; màn hình Console hiển thị `PEDERSEN BLINDING ACTIVE`. |
+| **02** | `SNARK Prove` / `Sinh Bằng Chứng SNARK` | Cánh tay thấu kính quang học Groth16 hội tụ tia ngọc lục bảo dọc nhánh `L0 -> Root`, 3 vòng đồng mã hóa quay đồng tâm xác minh ghép cặp; các tia SNARK vàng-lam cùng 8 xung bát diện leo dọc cây lên Gốc Chủ Quyền; cặp drone bay xoắn ốc; Console hiển thị `OPTICAL PAIRING LOCK: 192 B`. |
+| **03** | `Tamper Trap` / `Bắt Gọn Giả Mạo Sổ Cái` | Lá giả mạo `L0-14` phát hào quang đỏ; cặp 2 drone chứng minh vào thế kẹp kích hoạt hồ quang đánh chặn đỏ thẫm (crimson tamper-interception arcs) đồng thời cánh tay quang học khóa laser lệch băm bắt gian lận dưới `2ms` (`TAMPER ARC INTERCEPT <2MS`). |
+| **04** | `Solvency OK` / `Xác Minh Khả Năng Thanh Toán` | Máy dập dấu Merkle đồng-ngọc lục bảo trên cánh tay quang học đóng triện khóa Vương miện toán học 8 tháp tinh thể phía trên Gốc Chủ Quyền, cặp drone hộ tống hai bên và phát tia xác nhận tới Console và Witness Capsule (`MERKLE-SEAL PRESS LOCKED · 0 BYTES EXPOSED`). |
 
 - **Ghim Pha Thủ Công**: Nhấn bất kỳ nút `01..04` để ghim pha muốn quan sát (`PINNED`) và tạm tắt chế độ tự động xoay vòng.
 - **Tự Động Xoay Vòng (`AUTO CYCLE` / `TỰ ĐỘNG`)**: Nhấn lại nút để khôi phục chu trình 4 pha liên tục.
